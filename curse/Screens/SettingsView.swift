@@ -7,6 +7,9 @@ struct SettingsView: View {
     @State private var newItem = ""
     /// Why the last add was refused; cleared as soon as the name changes.
     @State private var itemProblem: String?
+    /// The new-item field has the keyboard. The tab bar steps aside while it does, so every way out of typing puts
+    /// the keyboard away.
+    @FocusState private var addingItem: Bool
     @AppStorage("appearance") private var appearance: Appearance = .system
     @AppStorage("unit") private var unit: WeightUnit = .kg
     @Binding var path: [Route]
@@ -72,6 +75,7 @@ struct SettingsView: View {
             .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .background(palette.canvas.color.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -114,6 +118,7 @@ struct SettingsView: View {
                     .foregroundStyle(palette.inkPrimary.color)
                     .textInputAutocapitalization(.sentences)
                     .submitLabel(.done)
+                    .focused($addingItem)
                     .onSubmit(addItem)
                     .onChange(of: newItem) { _, _ in itemProblem = nil }
                     .padding(.horizontal, 12)
@@ -138,9 +143,16 @@ struct SettingsView: View {
     }
 
     private func addItem() {
+        // Nothing typed: the keyboard's Done key just closes it.
+        guard !ChecklistRules.clean(newItem).isEmpty else {
+            addingItem = false
+            return
+        }
         itemProblem = store.addChecklistItem(newItem)
         if itemProblem == nil {
             newItem = ""
+            // Added: typing is done, so the keyboard goes and the tab bar comes back. A refused name keeps it, to fix.
+            addingItem = false
             Haptics.tick()
         }
     }
