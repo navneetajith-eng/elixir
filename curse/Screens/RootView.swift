@@ -1,0 +1,181 @@
+import SwiftUI
+
+enum Route: Hashable {
+    case library
+}
+
+enum AppTab: Hashable, CaseIterable {
+    case home, workout, body, history, settings
+
+    var term: Lexicon {
+        switch self {
+        case .home: .home
+        case .workout: .workout
+        case .body: .progress
+        case .history: .history
+        case .settings: .settings
+        }
+    }
+
+    var motif: Motif {
+        switch self {
+        case .home: .domedHouse
+        case .workout: .kettlebell
+        case .body: .branch
+        case .history: .ledger
+        case .settings: .rosette
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var systemScheme
+    @AppStorage("appearance") private var appearance: Appearance = .system
+    @State private var tab: AppTab = .home
+    @State private var settingsPath: [Route] = []
+    /// The tab bar steps aside while the on-screen keyboard is up, so it doesn't ride on top of it.
+    @State private var keyboardUp = false
+    /// False until the lifter has been offered a plan once: ready-made presets, their own, or neither.
+    @AppStorage("planOffered") private var planOffered = false
+
+    /// The first-launch plan screen stands in for the tabs, but never over a session in progress.
+    private var offeringPlan: Bool { !planOffered && store.active == nil }
+
+    /// The tab bar steps aside for the session summary, the first-launch plan screen and the keyboard.
+    private var showsTabBar: Bool { store.justFinished == nil && !offeringPlan && !keyboardUp }
+
+    var body: some View {
+        let mode = appearance.resolve(system: systemScheme)
+        let palette = mode.palette
+        Group {
+            // The finish screen replaces the tabs until the lifter taps Done.
+            if let finished = store.justFinished {
+                SessionSummary(session: finished)
+            } else if offeringPlan {
+                PlanOnboarding { built in
+                    planOffered = true
+                    if built { tab = .workout }
+                }
+            } else {
+                switch tab {
+                case .home:
+                    HomeDeck(onOpenWorkout: { tab = .workout })
+                case .workout:
+                    if store.active != nil {
+                        WorkoutDeck(onLeave: { tab = .home })
+                    } else {
+                        CheckInView()
+                    }
+                case .body:
+                    BodyView()
+                case .history:
+                    HistoryLedger()
+                case .settings:
+                    // A NavigationStack does not hand the tab bar's safe-area inset on to its screens, so each
+                    // one is given it here.
+                    let barInset = showsTabBar ? CurseTabBar.height : 0
+                    NavigationStack(path: $settingsPath) {
+                        SettingsView(path: $settingsPath)
+                            .safeAreaPadding(.bottom, barInset)
+                            .navigationDestination(for: Route.self) { route in
+                                switch route {
+                                case .library: ExerciseLibrary().safeAreaPadding(.bottom, barInset)
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.canvas.color.ignoresSafeArea())
+        // Scrolled content would otherwise show through behind the clock and battery.
+        .overlay(alignment: .top) {
+            palette.canvas.color.ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showsTabBar {
+                CurseTabBar(selection: $tab, sessionActive: store.active != nil)
+            }
+        }
+        .tint(palette.accent.color)
+        .environment(\.palette, palette)
+        .preferredColorScheme(appearance == .system ? nil : mode.colorScheme)
+        .onChange(of: store.active == nil) { _, ended in
+            tab = ended ? .home : .workout
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { store.saveActive() }
+        }
+        .noticeSheet("Elixir", message: Binding(get: { store.notice }, set: { store.notice = $0 }))
+    }
+}
+
+/// Bottom tab bar: five icon tabs in a floating capsule worked with the logo border's stitches: maroon thread on
+/// cream in light mode, gold on navy in dark. The selected tab sits in a solid tile; the Workout tab carries a dot in
+/// the same colour while a session is running.
+struct CurseTabBar: View {
+    @Environment(\.palette) private var palette
+    @Binding var selection: AppTab
+    let sessionActive: Bool
+
+    /// Height of a tab's row.
+    private static let row: CGFloat = 52
+    /// Room above and below the capsule.
+    private static let above: CGFloat = 6, below: CGFloat = 2
+    /// The whole bar's height: what it takes from the bottom safe area.
+    static let height = above + row + below
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(AppTab.allCases, id: \.self) { tab in
+                    let selected = tab == selection
+                    Button {
+                        selection = tab
+                        Haptics.tick()
+                    } label: {
+                        MotifIcon(motif: tab.motif, size: 26)
+                            .foregroundStyle((selected ? palette.barSelectedInk : palette.barInk).color)
+                            .frame(width: 54, height: 44)
+                            .background {
+                                if selected {
+                                    Capsule().fill(palette.barSelectedFill.color)
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                if tab == .workout && sessionActive && !selected {
+                                    Circle().fill(palette.barSelectedFill.color).frame(width: 8, height: 8).offset(x: -10, y: 6)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: Self.row)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tab.term.english + (tab == .workout && sessionActive ? ", session running" : ""))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+            .background {
+                Capsule().fill(palette.barFill.color)
+                    .overlay { StitchField(tone: palette.barStitch).clipShape(Capsule()) }
+                    .overlay { Capsule().strokeBorder(palette.barRim.color, lineWidth: 1.25) }
+                    .shadow(color: palette.shadow.color, radius: 5, x: 0, y: 2)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, Self.above)
+            .padding(.bottom, Self.below)
+            // Nothing solid behind the capsule: scrolled content fades out under it.
+            .background {
+                LinearGradient(colors: [palette.canvas.alpha(0).color, palette.canvas.color],
+                               startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.5))
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
