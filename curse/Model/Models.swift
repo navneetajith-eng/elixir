@@ -293,8 +293,8 @@ enum ChecklistRules {
 
 /// The versioned, exportable document. Everything the user owns lives here.
 struct AppData: Codable, Hashable, Sendable {
-    /// 2 added `bodyEntries` and per-session `muscles`. Version 1 documents are upgraded on read.
-    static let currentSchemaVersion = 2
+    /// 2 added `bodyEntries` and per-session `muscles`; 3 added `foodEntries`. Older documents are upgraded on read.
+    static let currentSchemaVersion = 3
 
     var schemaVersion: Int
     var exercises: [ExerciseDefinition]
@@ -304,9 +304,10 @@ struct AppData: Codable, Hashable, Sendable {
     var bodyEntries: [BodyEntry] = []
     /// What the lifter ticks off each day, in their order. Absent on documents saved before the list was editable.
     var checklistItems: [String] = ChecklistRules.defaultItems
+    var foodEntries: [FoodEntry] = []
 
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, exercises, sessions, splits, checklists, bodyEntries, checklistItems
+        case schemaVersion, exercises, sessions, splits, checklists, bodyEntries, checklistItems, foodEntries
     }
 
     static var empty: AppData {
@@ -326,6 +327,7 @@ extension AppData {
         checklists = try c.decode([DailyChecklist].self, forKey: .checklists)
         bodyEntries = try c.decodeIfPresent([BodyEntry].self, forKey: .bodyEntries) ?? []
         checklistItems = try c.decodeIfPresent([String].self, forKey: .checklistItems) ?? ChecklistRules.defaultItems
+        foodEntries = try c.decodeIfPresent([FoodEntry].self, forKey: .foodEntries) ?? []
     }
 }
 

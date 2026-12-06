@@ -25,6 +25,13 @@ struct RGBA: Sendable, Equatable {
         return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
     }
 
+    /// This colour moved `amount` (0...1) of the way to `other`: a lighter or deeper shade of the same hue.
+    func mixed(with other: RGBA, _ amount: Double) -> RGBA {
+        let t = min(max(amount, 0), 1)
+        return RGBA(r255: (r + (other.r - r) * t) * 255, g255: (g + (other.g - g) * t) * 255,
+                    b255: (b + (other.b - b) * t) * 255, alpha: a + (other.a - a) * t)
+    }
+
     static func contrast(_ x: RGBA, _ y: RGBA) -> Double {
         let (hi, lo) = x.luminance > y.luminance ? (x.luminance, y.luminance) : (y.luminance, x.luminance)
         return (hi + 0.05) / (lo + 0.05)
@@ -67,6 +74,8 @@ struct Palette: Sendable, Equatable {
     let frameSoft: RGBA
     /// Physical knobs, slider thumbs, ornament rims and fine inset rules (aged brass).
     let hardware: RGBA
+    /// Gold for small text on the canvas. On ivory the trim gold is too pale to read, so it deepens a step.
+    let hardwareInk: RGBA
     /// Data pigments, in segment order: primary, baseline, secondary telemetry.
     let pigments: [RGBA]
     /// The two ends of the weekly load scale; its middle is the third pigment. Light mode tells them apart by hue
@@ -130,7 +139,8 @@ enum ThemeMode: String, CaseIterable, Sendable {
             donutTones: [maroon, navy, gold, recessed],
             waveBack: maroon, waveMid: navy, waveDeep: gold,
             selectedFill: maroon, selectedInk: canvas, liftAlpha: 0.02,
-            frame: navy, frameSoft: navySoft, hardware: gold, pigments: [maroon, navy, gold],
+            frame: navy, frameSoft: navySoft, hardware: gold, hardwareInk: RGBA(hex: 0x86601F),
+            pigments: [maroon, navy, gold],
             loadHigh: maroon, loadLow: navy, shadowRadius: 6,
             barFill: tile, barInk: navy, barSelectedFill: maroon, barSelectedInk: canvas,
             barStitch: maroon.alpha(0.14), barRim: maroon, deepFill: navy, deepInk: canvas, weavePale: canvas,
@@ -156,7 +166,7 @@ enum ThemeMode: String, CaseIterable, Sendable {
             donutTones: [thread, greige, gold, soft],
             waveBack: thread, waveMid: greige, waveDeep: gold,
             selectedFill: maroon, selectedInk: onMaroon, liftAlpha: 0.03,
-            frame: parchment, frameSoft: soft, hardware: gold, pigments: [thread, greige, gold],
+            frame: parchment, frameSoft: soft, hardware: gold, hardwareInk: gold, pigments: [thread, greige, gold],
             loadHigh: parchment, loadLow: dim, shadowRadius: 6,
             barFill: navy, barInk: parchment, barSelectedFill: gold, barSelectedInk: navy,
             barStitch: gold.alpha(0.1), barRim: gold, deepFill: navy, deepInk: parchment, weavePale: thread,

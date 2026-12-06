@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Workout tab with no session running: clock in for today. Tap a saved preset to start it, build a new one,
-/// or open Quick Custom to pick muscle groups for a one-off session.
+/// Clock in for today, opened from the card on Home while no session is running. Tap a saved preset to start it,
+/// build a new one, or open Quick Custom to pick muscle groups for a one-off session.
 struct CheckInView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.palette) private var palette
@@ -15,6 +15,9 @@ struct CheckInView: View {
     /// How hard today is meant to be. Always starts on normal; a deload is suggested, never chosen for the lifter.
     @State private var mode: TrainingMode = .normal
 
+    /// Back to Home without clocking in.
+    var onLeave: () -> Void = {}
+
     private let calendar = Calendar.training
     private let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
 
@@ -27,6 +30,18 @@ struct CheckInView: View {
             .map { ($0.muscle, $0.sets) })
         ScrollView {
             VStack(spacing: 16) {
+                Button(action: onLeave) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(palette.inkPrimary.color)
+                        .frame(width: Metrics.minTarget, height: Metrics.minTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Home")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, -8)
+                .padding(.bottom, -14)
                 VStack(spacing: 6) {
                     BiLabel(.clockIn, style: .title, size: 26, alignment: .center)
                     Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())

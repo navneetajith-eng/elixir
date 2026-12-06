@@ -19,6 +19,23 @@ struct PaletteTests {
     }
 
     @Test(arguments: ThemeMode.allCases)
+    func goldTextReadsOnTheCanvas(_ mode: ThemeMode) {
+        let p = mode.palette
+        #expect(RGBA.contrast(p.hardwareInk, p.canvas) >= 4.5, "\(mode) gold text")
+        // The same gold, only deeper: still the logo's hue, not a new colour.
+        #expect(p.hardwareInk.r > p.hardwareInk.g && p.hardwareInk.g > p.hardwareInk.b)
+    }
+
+    @Test func mixingMovesPartWayToTheOtherColour() {
+        let navy = RGBA(hex: 0x091721), ivory = RGBA(hex: 0xF4EDE2)
+        let close = { (x: RGBA, y: RGBA) in [x.r - y.r, x.g - y.g, x.b - y.b, x.a - y.a].allSatisfy { abs($0) < 1e-9 } }
+        #expect(close(navy.mixed(with: ivory, 0), navy))
+        #expect(close(navy.mixed(with: ivory, 1), ivory))
+        #expect(abs(navy.mixed(with: ivory, 0.5).r - (navy.r + ivory.r) / 2) < 1e-9)
+        #expect(close(navy.mixed(with: ivory, 2), ivory))
+    }
+
+    @Test(arguments: ThemeMode.allCases)
     func focalControlsMeetNonTextContrast(_ mode: ThemeMode) {
         let p = mode.palette
         // Active thumbs and filled dots sit in recessed wells: WCAG 1.4.11 asks for 3:1.
@@ -187,7 +204,20 @@ struct LexiconTests {
         #expect(Lexicon.weeklyVolume.arabic == "حجم الأسبوع")
         #expect(Lexicon.notTrained.arabic == "غير مُدرَّب")
         #expect(Lexicon.bodyWeight.arabic == "وزن الجسم")
-        #expect(Lexicon.allCases.count == 54)
+        #expect(Lexicon.food.arabic == "الطعام")
+        #expect(Lexicon.calories.arabic == "السعرات الحرارية")
+        #expect(Lexicon.macros.arabic == "العناصر الغذائية")
+        #expect(Lexicon.protein.arabic == "البروتين")
+        #expect(Lexicon.carbs.arabic == "الكربوهيدرات")
+        #expect(Lexicon.fat.arabic == "الدهون")
+        #expect(Lexicon.breakfast.arabic == "الفطور")
+        #expect(Lexicon.lunch.arabic == "الغداء")
+        #expect(Lexicon.snacks.arabic == "الوجبات الخفيفة")
+        #expect(Lexicon.dinner.arabic == "العشاء")
+        #expect(Lexicon.scan.arabic == "مسح ضوئي")
+        #expect(Lexicon.tray.arabic == "الصينية")
+        #expect(Lexicon.yourTray.arabic == "صينيتك")
+        #expect(Lexicon.allCases.count == 67)
     }
 
     @Test(arguments: Lexicon.allCases)

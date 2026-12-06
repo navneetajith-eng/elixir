@@ -17,6 +17,9 @@ enum Motif: CaseIterable {
     case weightStack
     /// A crescent moon.
     case crescent
+    /// A dallah, the Arab coffee pot: a stepped finial on a domed lid, a waisted body on a flared foot, a beak
+    /// spout rising to the lid and a looped handle.
+    case dallah
 }
 
 /// A motif as a solid glyph. It takes the foreground style, like an SF Symbol, and is hidden from VoiceOver:
@@ -112,6 +115,36 @@ struct MotifShape: Shape {
         case .crescent:
             return Path(ellipseIn: CGRect(x: 1.9, y: 2.4, width: 19.2, height: 19.2))
                 .subtracting(Path(ellipseIn: CGRect(x: 7.4, y: 1.8, width: 16, height: 16)))
+        case .dallah:
+            var lid = Path()
+            lid.move(to: CGPoint(x: 9, y: 6.4))
+            lid.addQuadCurve(to: CGPoint(x: 12, y: 3.5), control: CGPoint(x: 9, y: 3.5))
+            lid.addQuadCurve(to: CGPoint(x: 15, y: 6.4), control: CGPoint(x: 15, y: 3.5))
+            lid.closeSubpath()
+            var body = Path()
+            body.move(to: CGPoint(x: 9, y: 6.4))
+            body.addLine(to: CGPoint(x: 15, y: 6.4))
+            body.addLine(to: CGPoint(x: 14, y: 9.6))
+            body.addQuadCurve(to: CGPoint(x: 17.6, y: 20), control: CGPoint(x: 18, y: 12.6))
+            body.addLine(to: CGPoint(x: 18.2, y: 21.4))
+            body.addLine(to: CGPoint(x: 5.8, y: 21.4))
+            body.addLine(to: CGPoint(x: 6.4, y: 20))
+            body.addQuadCurve(to: CGPoint(x: 10, y: 9.6), control: CGPoint(x: 6, y: 12.6))
+            body.closeSubpath()
+            var spout = Path()
+            spout.move(to: CGPoint(x: 7, y: 13.6))
+            spout.addQuadCurve(to: CGPoint(x: 2.2, y: 3.8), control: CGPoint(x: 4.4, y: 11))
+            spout.addLine(to: CGPoint(x: 3.6, y: 3.6))
+            spout.addQuadCurve(to: CGPoint(x: 8.4, y: 11.4), control: CGPoint(x: 5.8, y: 9.2))
+            spout.closeSubpath()
+            var handle = Path()
+            handle.move(to: CGPoint(x: 15.6, y: 8.4))
+            handle.addQuadCurve(to: CGPoint(x: 20.4, y: 13), control: CGPoint(x: 20.6, y: 8.4))
+            handle.addQuadCurve(to: CGPoint(x: 17.8, y: 17.2), control: CGPoint(x: 20.2, y: 16))
+            return body.union(lid).union(spout)
+                .union(handle.strokedPath(StrokeStyle(lineWidth: 1.6, lineCap: .round)))
+                .union(Path(CGRect(x: 11.3, y: 1, width: 1.4, height: 1.3)))
+                .union(Path(CGRect(x: 10.5, y: 2.2, width: 3, height: 1.3)))
         }
     }
 

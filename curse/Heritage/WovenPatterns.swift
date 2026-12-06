@@ -271,6 +271,8 @@ struct KhoosPlait: View {
 /// A sadu hem: a row of horse-teeth triangles standing on a tile's bottom edge, in one tone.
 struct SaduHem: View {
     let tone: RGBA
+    /// A second tone for teeth hanging down between the standing ones, so the two rows interlock.
+    var down: RGBA? = nil
     var height: CGFloat = 8
 
     var body: some View {
@@ -285,6 +287,17 @@ struct SaduHem: View {
                 teeth.closeSubpath()
             }
             context.fill(teeth, with: .color(tone.color))
+            guard let down, fit.count > 1 else { return }
+            // Each hanging tooth spans the gap between two standing tips and points down to where they meet.
+            var hanging = Path()
+            for index in 0..<(fit.count - 1) {
+                let tip = CGFloat(index) * fit.pitch + fit.pitch / 2
+                hanging.move(to: CGPoint(x: tip, y: 1))
+                hanging.addLine(to: CGPoint(x: tip + fit.pitch, y: 1))
+                hanging.addLine(to: CGPoint(x: tip + fit.pitch / 2, y: size.height))
+                hanging.closeSubpath()
+            }
+            context.fill(hanging, with: .color(down.color))
         }
         .frame(height: height)
         .accessibilityHidden(true)
@@ -294,21 +307,31 @@ struct SaduHem: View {
 /// The tatreez eight-point star as a marker: every stitch worked, or only its rim for a day still open, so the
 /// state reads by shape as well as colour.
 struct TatreezStarMark: View {
+    @Environment(\.displayScale) private var displayScale
     let tone: RGBA
     var filled = true
     var size: CGFloat = 26
+    /// False works the stitches edge to edge with no cloth showing between them: for a star so small that the
+    /// gaps would be fractions of a pixel and blur it.
+    var stitched = true
 
     var body: some View {
+        let scale = displayScale
         Canvas { context, canvas in
             let cell = canvas.width / CGFloat(TatreezStar.side)
-            let gap = max(0.3, cell * 0.12)
+            // Stitch edges snap to whole pixels (DESIGN_LANGUAGE.md, section 7); the cloth between them is at least
+            // one pixel, or none.
+            let snap = { (value: CGFloat) in (value * scale).rounded() / scale }
+            let gap = stitched ? max(1, (cell * 0.12 * scale).rounded()) / scale : 0
             var stitches = Path()
             for dy in -TatreezStar.radius...TatreezStar.radius {
                 for dx in -TatreezStar.radius...TatreezStar.radius {
                     guard filled ? TatreezStar.isStitched(dx: dx, dy: dy) : TatreezStar.isRim(dx: dx, dy: dy) else { continue }
-                    stitches.addRect(CGRect(x: CGFloat(dx + TatreezStar.radius) * cell + gap / 2,
-                                            y: CGFloat(dy + TatreezStar.radius) * cell + gap / 2,
-                                            width: cell - gap, height: cell - gap))
+                    let x = snap(CGFloat(dx + TatreezStar.radius) * cell), y = snap(CGFloat(dy + TatreezStar.radius) * cell)
+                    let right = snap(CGFloat(dx + TatreezStar.radius + 1) * cell)
+                    let bottom = snap(CGFloat(dy + TatreezStar.radius + 1) * cell)
+                    stitches.addRect(CGRect(x: x, y: y, width: max(1 / scale, right - x - gap),
+                                            height: max(1 / scale, bottom - y - gap)))
                 }
             }
             context.fill(stitches, with: .color(tone.color))

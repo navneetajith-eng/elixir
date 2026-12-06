@@ -4,13 +4,15 @@ enum Route: Hashable {
     case library
 }
 
+/// The tabs. Clocking in has no tab of its own: it opens from the card on Home, and a running session is resumed
+/// from there too.
 enum AppTab: Hashable, CaseIterable {
-    case home, workout, body, history, settings
+    case home, food, body, history, settings
 
     var term: Lexicon {
         switch self {
         case .home: .home
-        case .workout: .workout
+        case .food: .food
         case .body: .progress
         case .history: .history
         case .settings: .settings
@@ -20,7 +22,7 @@ enum AppTab: Hashable, CaseIterable {
     var motif: Motif {
         switch self {
         case .home: .domedHouse
-        case .workout: .kettlebell
+        case .food: .dallah
         case .body: .branch
         case .history: .ledger
         case .settings: .rosette
@@ -35,6 +37,8 @@ struct RootView: View {
     @AppStorage("appearance") private var appearance: Appearance = .system
     @State private var tab: AppTab = .home
     @State private var settingsPath: [Route] = []
+    /// True while clock-in or the session in progress is on screen, in place of the tabs.
+    @State private var inWorkout = false
     /// The tab bar steps aside while the on-screen keyboard is up, so it doesn't ride on top of it.
     @State private var keyboardUp = false
     /// False until the lifter has been offered a plan once: ready-made presets, their own, or neither.
@@ -43,8 +47,9 @@ struct RootView: View {
     /// The first-launch plan screen stands in for the tabs, but never over a session in progress.
     private var offeringPlan: Bool { !planOffered && store.active == nil }
 
-    /// The tab bar steps aside for the session summary, the first-launch plan screen and the keyboard.
-    private var showsTabBar: Bool { store.justFinished == nil && !offeringPlan && !keyboardUp }
+    /// The tab bar steps aside for the session summary, the first-launch plan screen, clock-in and the session in
+    /// progress, and the keyboard.
+    private var showsTabBar: Bool { store.justFinished == nil && !offeringPlan && !inWorkout && !keyboardUp }
 
     var body: some View {
         let mode = appearance.resolve(system: systemScheme)
@@ -56,18 +61,20 @@ struct RootView: View {
             } else if offeringPlan {
                 PlanOnboarding { built in
                     planOffered = true
-                    if built { tab = .workout }
+                    if built { inWorkout = true }
+                }
+            } else if inWorkout {
+                if store.active != nil {
+                    WorkoutDeck(onLeave: { inWorkout = false; tab = .home })
+                } else {
+                    CheckInView(onLeave: { inWorkout = false })
                 }
             } else {
                 switch tab {
                 case .home:
-                    HomeDeck(onOpenWorkout: { tab = .workout })
-                case .workout:
-                    if store.active != nil {
-                        WorkoutDeck(onLeave: { tab = .home })
-                    } else {
-                        CheckInView()
-                    }
+                    HomeDeck(onOpenWorkout: { inWorkout = true })
+                case .food:
+                    FoodView()
                 case .body:
                     BodyView()
                 case .history:
@@ -103,7 +110,8 @@ struct RootView: View {
         .environment(\.palette, palette)
         .preferredColorScheme(appearance == .system ? nil : mode.colorScheme)
         .onChange(of: store.active == nil) { _, ended in
-            tab = ended ? .home : .workout
+            inWorkout = !ended
+            if ended { tab = .home }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
@@ -115,8 +123,8 @@ struct RootView: View {
 }
 
 /// Bottom tab bar: five icon tabs in a floating capsule worked with the logo border's stitches: maroon thread on
-/// cream in light mode, gold on navy in dark. The selected tab sits in a solid tile; the Workout tab carries a dot in
-/// the same colour while a session is running.
+/// cream in light mode, gold on navy in dark. The selected tab sits in a solid tile; the Home tab, where a session is
+/// resumed, carries a dot in the same colour while one is running.
 struct CurseTabBar: View {
     @Environment(\.palette) private var palette
     @Binding var selection: AppTab
@@ -147,7 +155,7 @@ struct CurseTabBar: View {
                                 }
                             }
                             .overlay(alignment: .topTrailing) {
-                                if tab == .workout && sessionActive && !selected {
+                                if tab == .home && sessionActive && !selected {
                                     Circle().fill(palette.barSelectedFill.color).frame(width: 8, height: 8).offset(x: -10, y: 6)
                                 }
                             }
@@ -155,7 +163,7 @@ struct CurseTabBar: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(tab.term.english + (tab == .workout && sessionActive ? ", session running" : ""))
+                    .accessibilityLabel(tab.term.english + (tab == .home && sessionActive ? ", session running" : ""))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }

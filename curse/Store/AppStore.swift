@@ -464,6 +464,61 @@ final class AppStore {
         save()
     }
 
+    // MARK: Food
+
+    /// The foods logged on `day`, earliest first.
+    func foodEntries(on day: Date) -> [FoodEntry] {
+        let key = DayKey.string(day, calendar: calendar)
+        return data.foodEntries
+            .filter { entry in entry.date.map { DayKey.string($0, calendar: calendar) == key } ?? false }
+            .sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+    }
+
+    /// Foods logged before, newest first, one per name: what the Recent list offers to log again.
+    func recentFoods(limit: Int = 12) -> [FoodEntry] {
+        var seen = Set<String>()
+        return data.foodEntries
+            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+            .filter { seen.insert($0.name.lowercased()).inserted }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    /// Logs a food to `meal` on `day`: now, when the day is today, otherwise noon of that day.
+    @discardableResult
+    func logFood(_ draft: FoodDraft, meal: Meal, on day: Date, now: Date = Date()) -> Bool {
+        guard draft.problem == nil else { return false }
+        let sameDay = calendar.isDate(day, inSameDayAs: now)
+        let stamp = sameDay ? now : (calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) ?? day)
+        let round = { (grams: Double) in (grams * 10).rounded() / 10 }
+        data.foodEntries.append(FoodEntry(id: UUID().uuidString, dateISO: ISODate.string(stamp), meal: meal,
+                                          name: draft.cleanName, kcal: draft.kcal, protein: round(draft.protein),
+                                          carbs: round(draft.carbs), fat: round(draft.fat), source: draft.source))
+        data.foodEntries.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        save()
+        return true
+    }
+
+    /// Logs every food on the tray to `meal` on `day`, or nothing when any of them can't be logged (one still
+    /// unnamed, say).
+    @discardableResult
+    func logTray(_ tray: FoodTray, meal: Meal, on day: Date, now: Date = Date()) -> Bool {
+        let drafts = tray.drafts
+        guard !drafts.isEmpty, drafts.allSatisfy({ $0.problem == nil }) else { return false }
+        for draft in drafts { logFood(draft, meal: meal, on: day, now: now) }
+        return true
+    }
+
+    func deleteFood(id: String) {
+        data.foodEntries.removeAll { $0.id == id }
+        save()
+    }
+
+    /// Estimated energy spent training on `day`; see `FoodMath.workoutBurn`.
+    func workoutBurn(on day: Date) -> Int {
+        FoodMath.workoutBurn(sessions: data.sessions, bodyEntries: data.bodyEntries, on: day, calendar: calendar)
+    }
+
     // MARK: Import / export
 
     func exportJSON() throws -> Data { try Interchange.encodeJSON(data) }

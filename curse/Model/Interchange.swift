@@ -216,6 +216,9 @@ enum Interchange {
         let bodyIds = Set(base.bodyEntries.map(\.id))
         result.bodyEntries += incoming.bodyEntries.filter { !bodyIds.contains($0.id) }
         result.bodyEntries.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        let foodIds = Set(base.foodEntries.map(\.id))
+        result.foodEntries += incoming.foodEntries.filter { !foodIds.contains($0.id) }
+        result.foodEntries.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
         return (result, report)
     }
 

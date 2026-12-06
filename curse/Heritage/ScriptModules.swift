@@ -65,6 +65,11 @@ extension View {
                         TatreezRibbon(band: height, fringe: 0, margin: 0, lowerRule: false, inset: 14)
                     case .teeth:
                         SaduHem(tone: palette.hardware, height: height).padding(.horizontal, 14)
+                    case .interlock:
+                        // Navy would sink into the charcoal tile, so the hanging teeth take the ink there.
+                        SaduHem(tone: palette.hardware, down: palette.logoNeedsEdge ? palette.inkPrimary : palette.deepFill,
+                                height: height)
+                            .padding(.horizontal, 14)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Metrics.tileRadius - rules, style: .continuous))
@@ -146,6 +151,9 @@ enum HemAccent {
     case ribbon
     /// Sadu horse-teeth in gold, standing on the tile's inner rule.
     case teeth
+    /// Sadu teeth in two tones: gold standing up, the ink hanging down between them. For a tile beside one hemmed
+    /// with `teeth`, so the two hems differ.
+    case interlock
 
     var height: CGFloat {
         switch self {
@@ -153,6 +161,7 @@ enum HemAccent {
         case .fineNet: 10
         case .ribbon: 14
         case .teeth: 10
+        case .interlock: 8
         }
     }
 }

@@ -14,6 +14,8 @@ enum Lexicon: String, CaseIterable, Sendable {
     case week, sessions
     case progress, strength
     case presets, quickCustom, yourPlan, mode, complete
+    case food, calories, macros, protein, carbs, fat, breakfast, lunch, snacks, dinner
+    case scan, tray, yourTray
 
     var english: String {
         switch self {
@@ -71,6 +73,19 @@ enum Lexicon: String, CaseIterable, Sendable {
         case .yourPlan: "Your Plan"
         case .mode: "Mode"
         case .complete: "Complete"
+        case .food: "Food"
+        case .calories: "Calories"
+        case .macros: "Macros"
+        case .protein: "Protein"
+        case .carbs: "Carbs"
+        case .fat: "Fat"
+        case .breakfast: "Breakfast"
+        case .lunch: "Lunch"
+        case .snacks: "Snacks"
+        case .dinner: "Dinner"
+        case .scan: "Scan"
+        case .tray: "Tray"
+        case .yourTray: "Your Tray"
         }
     }
 
@@ -130,6 +145,19 @@ enum Lexicon: String, CaseIterable, Sendable {
         case .yourPlan: "خطتك"                           // your plan
         case .mode: "وضع التمرين"                        // the workout mode
         case .complete: "إتمام التمرين"                  // completing the exercise
+        case .food: "الطعام"                              // food
+        case .calories: "السعرات الحرارية"               // calories (lit. heat calories)
+        case .macros: "العناصر الغذائية"                 // nutrients
+        case .protein: "البروتين"                        // protein
+        case .carbs: "الكربوهيدرات"                      // carbohydrates
+        case .fat: "الدهون"                              // fats
+        case .breakfast: "الفطور"                        // breakfast
+        case .lunch: "الغداء"                            // lunch
+        case .snacks: "الوجبات الخفيفة"                  // light meals, snacks
+        case .dinner: "العشاء"                           // dinner
+        case .scan: "مسح ضوئي"                           // optical scan (مسح alone also means wipe)
+        case .tray: "الصينية"                            // the serving tray
+        case .yourTray: "صينيتك"                         // your tray
         }
     }
 }

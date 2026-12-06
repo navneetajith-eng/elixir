@@ -96,6 +96,22 @@ enum DataValidator {
             let limit = BodyEntry.maxWeight[entry.unit] ?? 0
             if !entry.weight.isFinite || entry.weight <= 0 || entry.weight > limit { fail(path + ".weight", "out of range") }
         }
+
+        var foodIds = Set<String>()
+        for (i, entry) in data.foodEntries.enumerated() {
+            let path = "foodEntries[\(i)]"
+            if entry.id.isEmpty || !foodIds.insert(entry.id).inserted { fail(path + ".id", "empty or duplicate") }
+            if entry.date == nil { fail(path + ".dateISO", "not an ISO-8601 date") }
+            let draft = FoodDraft(name: entry.name, kcal: entry.kcal)
+            if draft.cleanName != entry.name || draft.cleanName.isEmpty || entry.name.count > FoodEntry.maxNameLength {
+                fail(path + ".name", "empty, too long or untrimmed")
+            }
+            if !(0...FoodEntry.maxKcal).contains(entry.kcal) { fail(path + ".kcal", "out of range") }
+            for (key, grams) in [("protein", entry.protein), ("carbs", entry.carbs), ("fat", entry.fat)]
+            where !grams.isFinite || grams < 0 || grams > FoodEntry.maxGrams {
+                fail(path + "." + key, "out of range")
+            }
+        }
         return issues
     }
 }
