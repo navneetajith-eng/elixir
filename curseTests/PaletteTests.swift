@@ -36,6 +36,22 @@ struct PaletteTests {
     }
 
     @Test(arguments: ThemeMode.allCases)
+    func loadTonesReadOnTheirGrounds(_ mode: ThemeMode) {
+        let p = mode.palette
+        // Weekly load colours a body figure drawn on the canvas, and stitch bars and a legend on the tile.
+        for tone in [p.loadHigh, p.loadLow] {
+            #expect(RGBA.contrast(tone, p.tile) >= 3, "\(mode) load tone on tile")
+            #expect(RGBA.contrast(tone, p.canvas) >= 3, "\(mode) load tone on canvas")
+        }
+    }
+
+    /// Dark mode's load scale is greys and gold, so its two ends are told apart by brightness alone.
+    @Test func darkLoadScaleSeparatesByBrightness() {
+        let p = ThemeMode.dark.palette
+        #expect(RGBA.contrast(p.loadHigh, p.loadLow) >= 3)
+    }
+
+    @Test(arguments: ThemeMode.allCases)
     func mutedLabelsMeetAAOnRaisedSurfaces(_ mode: ThemeMode) {
         let p = mode.palette
         #expect(RGBA.contrast(p.inkMuted, p.canvas) >= 4.5, "\(mode) muted on canvas")

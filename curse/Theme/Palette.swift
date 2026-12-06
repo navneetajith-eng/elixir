@@ -69,6 +69,10 @@ struct Palette: Sendable, Equatable {
     let hardware: RGBA
     /// Data pigments, in segment order: primary, baseline, secondary telemetry.
     let pigments: [RGBA]
+    /// The two ends of the weekly load scale; its middle is the third pigment. Light mode tells them apart by hue
+    /// (maroon over navy). Those two sink into charcoal, so dark mode tells them apart by brightness instead.
+    let loadHigh: RGBA
+    let loadLow: RGBA
     /// Blur radius of the raised drop shadow, in points.
     let shadowRadius: CGFloat
 
@@ -126,7 +130,8 @@ enum ThemeMode: String, CaseIterable, Sendable {
             donutTones: [maroon, navy, gold, recessed],
             waveBack: maroon, waveMid: navy, waveDeep: gold,
             selectedFill: maroon, selectedInk: canvas, liftAlpha: 0.02,
-            frame: navy, frameSoft: navySoft, hardware: gold, pigments: [maroon, navy, gold], shadowRadius: 6,
+            frame: navy, frameSoft: navySoft, hardware: gold, pigments: [maroon, navy, gold],
+            loadHigh: maroon, loadLow: navy, shadowRadius: 6,
             barFill: tile, barInk: navy, barSelectedFill: maroon, barSelectedInk: canvas,
             barStitch: maroon.alpha(0.14), barRim: maroon, deepFill: navy, deepInk: canvas, weavePale: canvas,
             title: maroon, logoNeedsEdge: false)
@@ -141,6 +146,8 @@ enum ThemeMode: String, CaseIterable, Sendable {
         let soft = RGBA(hex: 0x3B3836), muted = RGBA(hex: 0xA69E97), greige = RGBA(hex: 0x8E8680)
         let parchment = RGBA(hex: 0xE4D8CC), thread = RGBA(hex: 0xBDB1A6), onMaroon = RGBA(hex: 0xEFE3D8)
         let maroon = RGBA(hex: 0x690404), navy = RGBA(hex: 0x091721), gold = RGBA(hex: 0xB98B45)
+        // The low end of the load scale: the dimmest grey that still holds 3:1 on the tile and under parchment.
+        let dim = RGBA(hex: 0x7A746E)
         return Palette(
             canvas: canvas, tile: tile, recessed: recessed, secondary: muted, inkPrimary: parchment, inkMuted: muted,
             accent: gold, bevel: RGBA(r255: 250, g255: 236, b255: 226, alpha: 0.06),
@@ -149,7 +156,8 @@ enum ThemeMode: String, CaseIterable, Sendable {
             donutTones: [thread, greige, gold, soft],
             waveBack: thread, waveMid: greige, waveDeep: gold,
             selectedFill: maroon, selectedInk: onMaroon, liftAlpha: 0.03,
-            frame: parchment, frameSoft: soft, hardware: gold, pigments: [thread, greige, gold], shadowRadius: 6,
+            frame: parchment, frameSoft: soft, hardware: gold, pigments: [thread, greige, gold],
+            loadHigh: parchment, loadLow: dim, shadowRadius: 6,
             barFill: navy, barInk: parchment, barSelectedFill: gold, barSelectedInk: navy,
             barStitch: gold.alpha(0.1), barRim: gold, deepFill: navy, deepInk: parchment, weavePale: thread,
             title: parchment, logoNeedsEdge: true)

@@ -176,7 +176,7 @@ struct CheckInView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         if let tag {
-                            Text(tag.uppercased()).font(.display(10, weight: .semibold)).tracking(1.4)
+                            Text(tag.uppercased()).font(.display(11, weight: .semibold)).tracking(1.4)
                                 .foregroundStyle((primary ? palette.ctaInk.alpha(0.85) : palette.hardware).color)
                         }
                         Text(preset.name.uppercased())

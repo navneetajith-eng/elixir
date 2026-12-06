@@ -57,14 +57,20 @@ struct SaduCloth: View {
                                          thread: CGFloat, palette: Palette) {
         let columns = SaduWeave.columns
         if piece == .warp {
-            // Each end is a single yarn with air either side. Pale ends take the muted ink so they show on the ground.
+            // Each end is a single yarn with air either side. Pale ends take the muted ink so they show on the ground;
+            // navy ends would sink into charcoal, so there they are the same ink at half strength.
             var ends: [SaduThread: Path] = [:]
             for column in 0..<columns {
                 let end = CGRect(x: (CGFloat(column) + 0.33) * thread, y: 0, width: thread * 0.34, height: size.height)
                 ends[SaduWeave.warp(column: column), default: Path()].addRect(end)
             }
             for (yarn, path) in ends {
-                context.fill(path, with: .color((yarn == .pale ? palette.inkMuted : palette.yarn(yarn)).alpha(0.8).color))
+                let tone: RGBA = switch yarn {
+                case .pale: palette.inkMuted.alpha(0.8)
+                case .dark where palette.logoNeedsEdge: palette.inkMuted.alpha(0.4)
+                case .dark, .red, .gold: palette.yarn(yarn).alpha(0.8)
+                }
+                context.fill(path, with: .color(tone.color))
             }
             return
         }

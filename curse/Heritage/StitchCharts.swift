@@ -66,7 +66,7 @@ struct StitchColumns: View {
             HStack(spacing: 0) {
                 ForEach(Array(labels.enumerated()), id: \.offset) { i, label in
                     Text(label)
-                        .font(.system(size: 10, weight: i == labels.count - 1 ? .heavy : .semibold))
+                        .font(.system(size: 11, weight: i == labels.count - 1 ? .heavy : .semibold))
                         .foregroundStyle((i == labels.count - 1 ? palette.inkPrimary : palette.inkMuted).color)
                         .frame(maxWidth: .infinity)
                 }
@@ -124,12 +124,15 @@ struct ThreadChart: View {
             func point(_ i: Int) -> CGPoint {
                 let x = values.count == 1 ? size.width / 2
                     : inset + (size.width - inset * 2) * CGFloat(i) / CGFloat(values.count - 1)
-                let y = inset + (size.height - inset * 2) * CGFloat(1 - (values[i] - lo) / span)
+                // Readings that are all the same (a single one included) run through the middle, not along the foot.
+                let y = hi > lo ? inset + (size.height - inset * 2) * CGFloat(1 - (values[i] - lo) / span) : size.height / 2
                 return CGPoint(x: x, y: y)
             }
+            // Flat readings sit on the middle rule, so there the chart is ruled in halves.
+            let bands = hi > lo ? 3 : 2
             var rules = Path()
-            for k in 0...3 {
-                let y = inset + (size.height - inset * 2) * CGFloat(k) / 3
+            for k in 0...bands {
+                let y = inset + (size.height - inset * 2) * CGFloat(k) / CGFloat(bands)
                 rules.move(to: CGPoint(x: 0, y: y)); rules.addLine(to: CGPoint(x: size.width, y: y))
             }
             context.stroke(rules, with: .color(palette.inkMuted.alpha(0.25).color),
@@ -152,12 +155,13 @@ struct ThreadChart: View {
 }
 
 extension Palette {
-    /// Pigment for a weekly load level: crimson high, ochre moderate, indigo low, carved stone when untrained.
+    /// Tone for a weekly load level: the scale's high end, gold when moderate, its low end, carved stone when
+    /// untrained.
     func tone(for level: LoadLevel) -> RGBA {
         switch level {
-        case .high: pigment(at: 0)
+        case .high: loadHigh
         case .moderate: pigment(at: 2)
-        case .low: pigment(at: 1)
+        case .low: loadLow
         case .untrained: recessed
         }
     }

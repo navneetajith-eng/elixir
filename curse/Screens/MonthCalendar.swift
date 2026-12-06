@@ -38,7 +38,7 @@ struct MonthCalendar: View {
             HStack(spacing: 4) {
                 ForEach(Array((grid.first { !$0.contains(nil) } ?? []).enumerated()), id: \.offset) { _, day in
                     Text(day?.formatted(.dateTime.weekday(.narrow)) ?? "")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(palette.inkMuted.color)
                         .frame(maxWidth: .infinity)
                 }
@@ -61,10 +61,13 @@ struct MonthCalendar: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 20)
-        .presentationDetents([.medium])
+        .presentationDetents([.height(Self.sheetHeight(weeks: grid.count))])
         .presentationDragIndicator(.visible)
         .presentationBackground(palette.canvas.color)
     }
+
+    /// The sheet is as tall as its month: the header, the weekday row and one 52 pt step for each week.
+    private static func sheetHeight(weeks: Int) -> CGFloat { 116 + CGFloat(weeks) * 52 }
 
     private func cell(_ day: Date, todayKey: String, isFuture: Bool) -> some View {
         let key = DayKey.string(day, calendar: calendar)
@@ -94,7 +97,7 @@ struct MonthCalendar: View {
         }
         .buttonStyle(.plain)
         .disabled(isFuture)
-        .opacity(isFuture ? 0.55 : 1)
+        .opacity(isFuture ? 0.8 : 1)
         .accessibilityLabel(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         .accessibilityValue((isTrained ? "trained" : "no session") + (key == todayKey ? ", today" : ""))
         .accessibilityHint("Shows this day in History")

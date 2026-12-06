@@ -203,8 +203,8 @@ struct ArchStatTile: View {
                 // keeps the start of the word inside the arch's shoulder.
                 fill.color.overlay(alignment: .topTrailing) {
                     ScriptLettering(text: lettering, size: letteringSize, tone: ghost)
-                        .padding(.trailing, 30)
-                        .padding(.top, 14)
+                        .padding(.trailing, 34)
+                        .padding(.top, 18)
                 }
                 if navy {
                     KeffiyehNet(ink: palette.deepFill, ground: hemGround).frame(height: hem)

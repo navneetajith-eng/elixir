@@ -146,7 +146,7 @@ struct HistoryLedger: View {
                 } label: {
                     VStack(spacing: 5) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(palette.inkMuted.color)
                         Text(day.formatted(.dateTime.day()))
                             .font(.display(14, weight: key == todayKey ? .heavy : .semibold).monospacedDigit())

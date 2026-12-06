@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Progress tab: strength per exercise, the muscle map for a week (front and back), per-muscle load and its
-/// eight-week trend, and the bodyweight log.
+/// Progress tab: the bodyweight log first, since it is used most often, then the muscle map for a week (front and
+/// back), per-muscle load and its eight-week trend, and strength per exercise.
 struct BodyView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.palette) private var palette
@@ -26,8 +26,8 @@ struct BodyView: View {
             VStack(spacing: 16) {
                 BiLabel(.progress, style: .title, size: 26, alignment: .center).frame(maxWidth: .infinity)
                 ScriptDivider()
-                strengthTile
-                // Clear of the Strength card's hem, so the two bands do not read as one.
+                weightTile
+                // Clear of the Body Weight card's hem, so the two bands do not read as one.
                 ScriptDivider().padding(.top, 12)
                 WeekStepper(offset: $weekOffset, calendar: calendar)
                 figureTile(sets)
@@ -44,7 +44,7 @@ struct BodyView: View {
                 .hemmedTile(palette, accent: .teeth, clearance: 10)
                 trendTile(defaultMuscle: sets.max { ($0.value, $1.key.rawValue) < ($1.value, $0.key.rawValue) }?.key ?? .chest)
                 ScriptDivider()
-                weightTile
+                strengthTile
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
@@ -89,7 +89,7 @@ struct BodyView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: 36)
                         .raised(Capsule(), fill: palette.tile, palette: palette)
-                        .contentShape(Capsule())
+                        .contentShape(Capsule().inset(by: -4))
                     }
                     .accessibilityLabel("Exercise")
                     .accessibilityValue(current.name)
@@ -272,11 +272,14 @@ struct BodyView: View {
                 .foregroundStyle(palette.inkPrimary.color)
                 .accessibilityElement(children: .combine)
                 MicroLabel("LAST LOGGED " + (latestEntry.date?.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)).uppercased() ?? "—"))
-                if values.count > 1 {
-                    ThreadChart(values: values).frame(height: 96)
+                // The first reading already draws: one knot on the rules, waiting for its thread.
+                ThreadChart(values: values).frame(height: 96)
+                if values.count == 1 {
+                    Text("Log again to start the trend line.")
+                        .font(.system(size: 13)).foregroundStyle(palette.inkMuted.color)
                 }
                 VStack(spacing: 0) {
-                    ForEach(newest.prefix(5)) { entry in
+                    ForEach(newest.prefix(3)) { entry in
                         Hairline()
                         HStack {
                             Text(entry.date?.formatted(.dateTime.weekday(.abbreviated).day(.twoDigits).month(.abbreviated)) ?? "—")
@@ -287,7 +290,7 @@ struct BodyView: View {
                                 .font(.system(size: 15, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(palette.inkPrimary.color)
                         }
-                        .frame(minHeight: 40)
+                        .frame(minHeight: Metrics.minTarget)
                         .contentShape(Rectangle())
                         .contextMenu {
                             Button("Delete reading", systemImage: "trash", role: .destructive) { pendingDelete = entry }

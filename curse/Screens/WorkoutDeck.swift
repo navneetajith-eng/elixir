@@ -394,7 +394,7 @@ struct WorkoutDeck: View {
                     setChecklist(entry: entry, done: todaySlots, upcoming: upcoming, style: style, unit: workout.unit)
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
@@ -410,7 +410,7 @@ struct WorkoutDeck: View {
                     logButton(setNumber: done + 1, entry: entry)
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.top, 6)
             .padding(.bottom, 10)
             .background(palette.canvas.color)
@@ -486,7 +486,7 @@ struct WorkoutDeck: View {
                               onTick: (() -> Void)?, onEdit: (() -> Void)?) -> some View {
         let ink = done || isNext ? palette.inkPrimary : palette.inkMuted
         let tick = ZStack {
-            Circle().strokeBorder((done ? palette.accent : isNext ? palette.hardware : palette.inkMuted.alpha(0.6)).color,
+            Circle().strokeBorder((done || isNext ? palette.accent : palette.inkMuted.alpha(0.6)).color,
                                   lineWidth: 2)
             if done {
                 Circle().fill(palette.accent.color).padding(4)
@@ -539,7 +539,7 @@ struct WorkoutDeck: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityLabel(def.name)
             Text(([def.primaryMuscle.rawValue] + def.secondaryMuscles.map(\.rawValue)).joined(separator: " · ").uppercased())
-                .font(.display(10, weight: .semibold)).tracking(1.2)
+                .font(.display(11, weight: .semibold)).tracking(1.2)
                 .foregroundStyle(palette.accent.color)
             Button { editingSetup = true } label: { SetupStrip(text: def.setupSpecs) }
                 .buttonStyle(.plain)
@@ -849,7 +849,7 @@ struct WorkoutDeck: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
         .scrollIndicators(.hidden)
