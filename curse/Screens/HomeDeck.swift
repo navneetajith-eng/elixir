@@ -6,6 +6,9 @@ import SwiftUI
 struct HomeDeck: View {
     @Environment(AppStore.self) private var store
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(SplashHandoff.self) private var handoff: SplashHandoff?
+    @Environment(\.splashCovering) private var splashCovering
     @AppStorage("unit") private var unit: WeightUnit = .kg
     let onOpenWorkout: () -> Void
 
@@ -13,6 +16,12 @@ struct HomeDeck: View {
     private let weeklyTarget = 3
     /// The whole checklist, opened from the greeting when it holds more items than fit beside it.
     @State private var showingChecklist = false
+    /// When the stat tiles first came into view: they slide in and their hems are woven. Nil until then, and
+    /// left nil with Reduce Motion, so the tiles rest as they are.
+    @State private var tilesArrived: Date?
+    @State private var tilesShown = false
+    /// The stat tiles are on screen; they wait for the opening splash to go before arriving.
+    @State private var tilesInView = false
 
     var body: some View {
         ScrollView {
@@ -23,10 +32,15 @@ struct HomeDeck: View {
                 ScriptDivider()
                 weekRow
                 HStack(spacing: 12) {
-                    volumeCard
-                    streakCard
+                    volumeCard.arriving(tilesShown, order: 0)
+                    streakCard.arriving(tilesShown, order: 1)
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .onScrollVisibilityChange(threshold: 0.6) { visible in
+                    tilesInView = visible
+                    showTilesIfReady()
+                }
+                .onChange(of: splashCovering) { showTilesIfReady() }
                 waveTile
             }
             .padding(.horizontal, 16)
@@ -38,15 +52,28 @@ struct HomeDeck: View {
         .sheet(isPresented: $showingChecklist) { checklistSheet }
     }
 
+    private func showTilesIfReady() {
+        guard tilesInView, !tilesShown, !splashCovering else { return }
+        if reduceMotion {
+            tilesShown = true
+        } else {
+            tilesArrived = .now
+            tilesShown = true
+        }
+    }
+
     // MARK: Header + greeting
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             BranchEmblem(height: 46)
+                // The opening splash lands its branch and wordmark here.
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { handoff?.emblem = $0 }
             Text(Lexicon.brand.english.uppercased())
                 .font(.display(28, weight: .black)).tracking(3)
                 .foregroundStyle(palette.title.color)
                 .lineLimit(1).minimumScaleFactor(0.7)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { handoff?.wordmark = $0 }
                 .accessibilityLabel(Lexicon.brand.english)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
@@ -253,13 +280,13 @@ struct HomeDeck: View {
         let tonnage = Analytics.weeklyTonnage(sessions: store.data.sessions, weekContaining: Date(), unit: unit,
                                               calendar: calendar)
         return ArchStatTile(term: .volume, value: Int(tonnage.rounded()).formatted(), unit: unit.rawValue,
-                            tone: .navy, lettering: Lexicon.volume.headWord)
+                            tone: .navy, lettering: Lexicon.volume.headWord, weave: tilesArrived)
     }
 
     private var streakCard: some View {
-        let streak = Analytics.streak(sessions: store.data.sessions, target: weeklyTarget, now: Date(), calendar: calendar)
-        return ArchStatTile(term: .streak, value: "\(streak)", unit: streak == 1 ? "Week" : "Weeks", tone: .pale,
-                            lettering: Lexicon.streak.headWord)
+        let streak = Analytics.dayStreak(sessions: store.data.sessions, target: weeklyTarget, now: Date(), calendar: calendar)
+        return ArchStatTile(term: .streak, value: "\(streak)", unit: streak == 1 ? "Day" : "Days", tone: .pale,
+                            lettering: Lexicon.streak.headWord, weave: tilesArrived)
     }
 
     private var waveTile: some View {
@@ -274,4 +301,26 @@ struct HomeDeck: View {
                                   readinessNow: Int((wave.readiness.last ?? 100).rounded()))
     }
 
+}
+
+private extension View {
+    /// A stat tile coming in from the trailing side, one after another, as Home first shows it.
+    func arriving(_ shown: Bool, order: Int) -> some View {
+        modifier(Arrival(shown: shown, order: order))
+    }
+}
+
+private struct Arrival: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let shown: Bool
+    let order: Int
+
+    func body(content: Content) -> some View {
+        let resting = shown || reduceMotion
+        content
+            .opacity(resting ? 1 : 0)
+            .offset(x: resting ? 0 : 28)
+            .animation(reduceMotion ? nil : .timingCurve(0.45, 0, 0.2, 1, duration: 0.52).delay(Double(order) * 0.09),
+                       value: shown)
+    }
 }

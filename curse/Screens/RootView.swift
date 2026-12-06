@@ -34,15 +34,23 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var systemScheme
-    @AppStorage("appearance") private var appearance: Appearance = .system
+    @AppStorage("appearance") private var appearance: Appearance = .standard
     @State private var tab: AppTab = .home
     @State private var settingsPath: [Route] = []
     /// True while clock-in or the session in progress is on screen, in place of the tabs.
     @State private var inWorkout = false
     /// The tab bar steps aside while the on-screen keyboard is up, so it doesn't ride on top of it.
     @State private var keyboardUp = false
+    /// The finished session whose woven moment has been seen; its summary follows.
+    @State private var wovenSession: String?
     /// False until the lifter has been offered a plan once: ready-made presets, their own, or neither.
     @AppStorage("planOffered") private var planOffered = false
+    /// The opening splash for this cold launch; nil once it has handed off (or when there is none).
+    @State private var splash = SplashPlan.forLaunch(seen: UserDefaults.standard.bool(forKey: SplashPlan.seenKey),
+                                                     reduceMotion: UIAccessibility.isReduceMotionEnabled,
+                                                     arguments: ProcessInfo.processInfo.arguments)
+    /// Where Home's header sits, for the splash to land on.
+    @State private var handoff = SplashHandoff()
 
     /// The first-launch plan screen stands in for the tabs, but never over a session in progress.
     private var offeringPlan: Bool { !planOffered && store.active == nil }
@@ -55,9 +63,18 @@ struct RootView: View {
         let mode = appearance.resolve(system: systemScheme)
         let palette = mode.palette
         Group {
-            // The finish screen replaces the tabs until the lifter taps Done.
+            // The finish screens replace the tabs until the lifter taps Done: first the session woven, then its
+            // summary.
             if let finished = store.justFinished {
-                SessionSummary(session: finished)
+                if wovenSession == finished.id {
+                    SessionSummary(session: finished)
+                        .transition(.opacity)
+                } else {
+                    WovenMoment(session: finished) {
+                        withAnimation(.easeInOut(duration: 0.3)) { wovenSession = finished.id }
+                    }
+                    .transition(.opacity)
+                }
             } else if offeringPlan {
                 PlanOnboarding { built in
                     planOffered = true
@@ -70,42 +87,60 @@ struct RootView: View {
                     CheckInView(onLeave: { inWorkout = false })
                 }
             } else {
-                switch tab {
-                case .home:
-                    HomeDeck(onOpenWorkout: { inWorkout = true })
-                case .food:
-                    FoodView()
-                case .body:
-                    BodyView()
-                case .history:
-                    HistoryLedger()
-                case .settings:
-                    // A NavigationStack does not hand the tab bar's safe-area inset on to its screens, so each
-                    // one is given it here.
-                    let barInset = showsTabBar ? CurseTabBar.height : 0
-                    NavigationStack(path: $settingsPath) {
-                        SettingsView(path: $settingsPath)
-                            .safeAreaPadding(.bottom, barInset)
-                            .navigationDestination(for: Route.self) { route in
-                                switch route {
-                                case .library: ExerciseLibrary().safeAreaPadding(.bottom, barInset)
+                // Neither the tab view nor a NavigationStack hands the tab bar's safe-area inset on to the screens
+                // inside, so each screen is given it here.
+                let barInset = showsTabBar ? CurseTabBar.height : 0
+                KeptTabs(selection: $tab) { shown in
+                    switch shown {
+                    case .home:
+                        HomeDeck(onOpenWorkout: { inWorkout = true }).safeAreaPadding(.bottom, barInset)
+                    case .food:
+                        FoodView().safeAreaPadding(.bottom, barInset)
+                    case .body:
+                        BodyView().safeAreaPadding(.bottom, barInset)
+                    case .history:
+                        HistoryLedger().safeAreaPadding(.bottom, barInset)
+                    case .settings:
+                        NavigationStack(path: $settingsPath) {
+                            SettingsView(path: $settingsPath)
+                                .safeAreaPadding(.bottom, barInset)
+                                .navigationDestination(for: Route.self) { route in
+                                    switch route {
+                                    case .library: ExerciseLibrary().safeAreaPadding(.bottom, barInset)
+                                    }
                                 }
-                            }
+                        }
                     }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(splash != nil)
         .background(palette.canvas.color.ignoresSafeArea())
-        // Scrolled content would otherwise show through behind the clock and battery.
+        // Scrolled content would otherwise show through behind the clock and battery. The woven moment fills the
+        // screen in navy and hides the status bar, so it goes without.
         .overlay(alignment: .top) {
-            palette.canvas.color.ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false)
+            if store.justFinished.map({ $0.id == wovenSession }) ?? true {
+                palette.canvas.color.ignoresSafeArea(edges: .top).frame(height: 0).allowsHitTesting(false)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showsTabBar {
                 CurseTabBar(selection: $tab, sessionActive: store.active != nil)
             }
         }
+        .overlay {
+            if let splash {
+                SplashScreen(plan: splash, handoff: handoff) {
+                    // The clock and battery ease back in with the app.
+                    withAnimation(.easeOut(duration: 0.25)) { self.splash = nil }
+                }
+            }
+        }
+        .environment(handoff)
+        .environment(\.splashCovering, splash != nil)
+        // The splash is a full-screen wallpaper: the clock and battery wait until it has handed off.
+        .statusBarHidden(splash != nil)
         .tint(palette.accent.color)
         .environment(\.palette, palette)
         .preferredColorScheme(appearance == .system ? nil : mode.colorScheme)
@@ -116,9 +151,39 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { store.saveActive() }
+            if phase != .active {
+                store.saveActive()
+                // Don't leave a change waiting on the save delay while the app may be suspended.
+                Task { await store.flush() }
+            }
         }
         .noticeSheet("Elixir", message: Binding(get: { store.notice }, set: { store.notice = $0 }))
+    }
+}
+
+/// The tabs, kept once opened: switching back is instant and finds the tab as it was left, scrolled to the same
+/// place. A system tab view with its own bar hidden does the keeping, since it takes the tabs not in front out of
+/// the window; tabs merely made transparent come back with their scroll view's top inset doubled. Coming back to the
+/// app on a new day builds them afresh, since they work out "today" as they draw.
+private struct KeptTabs<Content: View>: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Binding var selection: AppTab
+    @ViewBuilder let content: (AppTab) -> Content
+    @State private var day = DayKey.string(Date(), calendar: .training)
+
+    var body: some View {
+        TabView(selection: $selection) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                content(tab)
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                    .tag(tab)
+            }
+        }
+        .id(day)
+        .onChange(of: scenePhase) { _, phase in
+            let today = DayKey.string(Date(), calendar: .training)
+            if phase == .active, today != day { day = today }
+        }
     }
 }
 

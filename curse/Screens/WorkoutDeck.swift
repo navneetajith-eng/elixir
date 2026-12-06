@@ -32,6 +32,13 @@ struct WorkoutDeck: View {
     @State private var groupCollapsed: [Muscle: Bool] = [:]
     /// The full logger opened for the next set only, from the check-off list. Closes when that set is logged.
     @State private var editingNext = false
+    /// The set whose mark is being stitched after a log from the check-off list. Rest waits until it is done.
+    @State private var stitch: SetStitch?
+
+    struct SetStitch: Equatable {
+        let set: Int
+        let start: Date
+    }
 
     enum KeypadTarget: String, Identifiable {
         /// `repsDone` asks for the reps of a failure set and logs it.
@@ -45,7 +52,7 @@ struct WorkoutDeck: View {
                 VStack(spacing: 0) {
                     if tracking, let entry = workout.current, let def = store.exercise(entry.exerciseId) {
                         topBar(workout, backLabel: "Exercises") { tracking = false }
-                        if workout.restStartedAtISO != nil && !restHidden {
+                        if workout.restStartedAtISO != nil && !restHidden && stitch == nil {
                             restScreen(workout: workout, entry: entry).transition(.opacity)
                         } else {
                             trackerScreen(workout: workout, entry: entry, def: def).transition(.opacity)
@@ -56,11 +63,22 @@ struct WorkoutDeck: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: tracking)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: workout.restStartedAtISO != nil && !restHidden)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22),
+                           value: workout.restStartedAtISO != nil && !restHidden && stitch == nil)
             }
         }
         .background(palette.canvas.color.ignoresSafeArea())
         .onChange(of: store.active?.restStartedAtISO) { _, _ in restHidden = false }
+        .task(id: stitch) {
+            guard stitch != nil else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(MarkThreads.duration))
+            } catch {
+                // A newer stitch, or leaving the tracker, took this one's place.
+                return
+            }
+            stitch = nil
+        }
         .sheet(item: $keypad) { target in keypadSheet(target) }
         .sheet(isPresented: $editingSetup) { setupEditor }
         .sheet(isPresented: $drawerOpen) { UtilityDrawer(showPlates: tracking) }
@@ -415,18 +433,37 @@ struct WorkoutDeck: View {
             .padding(.bottom, 10)
             .background(palette.canvas.color)
         }
+        .overlayPreferenceValue(StitchAnchors.self) { anchors in
+            GeometryReader { proxy in
+                if let stitch, let button = anchors.button, let mark = anchors.marks[stitch.set] {
+                    let from = proxy[button], to = proxy[mark]
+                    // From the tip of the check's long stroke, so the cords never cut across the check itself.
+                    ThreadToMark(from: CGPoint(x: from.maxX - 2, y: from.minY + 3), to: CGPoint(x: to.midX, y: to.midY),
+                                 start: stitch.start)
+                }
+            }
+        }
     }
 
     /// Logs the next set as it stands. A failure set ticked off the list asks for its reps first.
     private func logNext(_ entry: DraftEntry) {
-        if entry.style == .failure && !(fullLog || editingNext) {
+        // A second tap while the last set's mark is still being stitched finishes it; it never logs another set.
+        if stitch != nil {
+            stitch = nil
+            return
+        }
+        let checkingOff = !(fullLog || editingNext)
+        if entry.style == .failure && checkingOff {
             if entry.unilateral { editingNext = true } else { keypad = .repsDone }
             Haptics.tick()
             return
         }
         Haptics.thud()
+        let number = WorkoutEngine.slots(entry.logged).count + 1
         store.logSet()
         editingNext = false
+        // Thread to the mark: from the button, a needle stitches the logged set's star in the list.
+        if checkingOff && !reduceMotion { stitch = SetStitch(set: number, start: .now) }
     }
 
     private func stylePicker(_ style: SetStyle) -> some View {
@@ -465,7 +502,7 @@ struct WorkoutDeck: View {
                              text: setText(weight: slot.weight, unit: slot.unit, reps: slot.reps, repsRight: slot.repsRight,
                                            toFailure: false),
                              tickLabel: isLast ? "Undo set \(index + 1)" : nil,
-                             onTick: isLast ? { store.undoLastSet(); Haptics.tick() } : nil, onEdit: nil)
+                             onTick: isLast ? { stitch = nil; store.undoLastSet(); Haptics.tick() } : nil, onEdit: nil)
             }
             ForEach(Array(upcoming.enumerated()), id: \.offset) { offset, input in
                 let index = done.count + offset
@@ -485,15 +522,14 @@ struct WorkoutDeck: View {
     private func checklistRow(number: Int, done: Bool, isNext: Bool, text: String, tickLabel: String?,
                               onTick: (() -> Void)?, onEdit: (() -> Void)?) -> some View {
         let ink = done || isNext ? palette.inkPrimary : palette.inkMuted
-        let tick = ZStack {
-            Circle().strokeBorder((done || isNext ? palette.accent : palette.inkMuted.alpha(0.6)).color,
-                                  lineWidth: 2)
-            if done {
-                Circle().fill(palette.accent.color).padding(4)
-                Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(palette.ctaInk.color)
+        // Each set's mark is the tatreez star: its rim while the set is to come, every stitch worked once it is done.
+        let tick = StitchedSetMark(done: done, isNext: isNext, stitching: stitch?.set == number ? stitch?.start : nil)
+            // Only a done set is ever stitched, and only a done row says where its mark is: the row that held the
+            // next set can still answer for its old number for a frame after the log.
+            .anchorPreference(key: StitchAnchors.self, value: .bounds) {
+                StitchAnchors.Value(marks: done ? [number: $0] : [:])
             }
-        }
-        .frame(width: 28, height: 28)
+            .frame(width: 28, height: 28)
         .frame(width: Metrics.minTarget, height: Metrics.minTarget)
         .contentShape(Rectangle())
         return HStack(spacing: 6) {
@@ -718,6 +754,7 @@ struct WorkoutDeck: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 22, weight: .bold))
+                    .anchorPreference(key: StitchAnchors.self, value: .bounds) { StitchAnchors.Value(button: $0) }
                 Text(Lexicon.complete.english.uppercased()).font(.display(14, weight: .bold)).tracking(1.4)
                 Text(Lexicon.complete.arabic).font(.system(size: 13)).opacity(0.85).accessibilityHidden(true)
             }
@@ -751,6 +788,7 @@ struct WorkoutDeck: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "checkmark").font(.system(size: 22, weight: .bold))
+                    .anchorPreference(key: StitchAnchors.self, value: .bounds) { StitchAnchors.Value(button: $0) }
                 Text("LOG SET \(setNumber)").font(.display(14, weight: .bold).monospacedDigit()).tracking(1.4)
                 Text(Lexicon.logSet.arabic).font(.system(size: 13)).opacity(0.85).accessibilityHidden(true)
             }

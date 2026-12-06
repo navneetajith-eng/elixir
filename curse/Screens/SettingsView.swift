@@ -10,7 +10,7 @@ struct SettingsView: View {
     /// The new-item field has the keyboard. The tab bar steps aside while it does, so every way out of typing puts
     /// the keyboard away.
     @FocusState private var addingItem: Bool
-    @AppStorage("appearance") private var appearance: Appearance = .system
+    @AppStorage("appearance") private var appearance: Appearance = .standard
     @AppStorage("unit") private var unit: WeightUnit = .kg
     @Binding var path: [Route]
 

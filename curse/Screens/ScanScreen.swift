@@ -69,6 +69,9 @@ struct ScanScreen: View {
     @State private var zone: CGRect = .zero
     /// The last barcode caught, in window coordinates, while the marks hold it.
     @State private var caught: CGRect?
+    /// When it was caught: once the marks close on it a gold thread sews each one. Nil with Reduce Motion, where
+    /// the marks simply turn gold.
+    @State private var sewing: Date?
     @State private var catches = 0
     @State private var note: ScanNote?
     @State private var notes = 0
@@ -238,9 +241,17 @@ struct ScanScreen: View {
                                 .fill(palette.deepFill.alpha(camera == .live ? 0.42 : 0).color,
                                       style: FillStyle(eoFill: true))
                             let marks = CornerMarks(frame: frame, length: held ? 16 : 26, scale: displayScale)
+                            let sewn = held ? sewing : nil
                             // A navy keyline under the marks, so cream and gold both hold over a pale pack.
                             marks.stroke(palette.deepFill.alpha(0.5).color, lineWidth: 1)
-                            marks.fill((held ? palette.hardware : palette.deepInk).color)
+                            // While a thread sews them the marks stay cream beneath it; its gold covers them.
+                            marks.fill((held && sewn == nil ? palette.hardware : palette.deepInk).color)
+                            if let sewn, let target {
+                                let snap = { (value: CGFloat) in (value * displayScale).rounded() / displayScale }
+                                SewnCorners(box: CGRect(x: snap(target.minX), y: snap(target.minY),
+                                                        width: snap(target.width), height: snap(target.height)),
+                                            arm: snap(16), thickness: snap(3), start: sewn)
+                            }
                         }
                         .accessibilityHidden(true)
                     }
@@ -524,6 +535,7 @@ struct ScanScreen: View {
     private func scanned(_ raw: String, at rect: CGRect) {
         guard mode == .barcode, let code = Barcode.normalized(raw), gate.admits(code, at: .now) else { return }
         withAnimation(snap) { caught = rect }
+        sewing = reduceMotion ? nil : .now
         catches += 1
         Haptics.tick()
         if let item = found[code] {

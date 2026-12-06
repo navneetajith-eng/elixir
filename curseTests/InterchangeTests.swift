@@ -74,7 +74,7 @@ struct InterchangeTests {
         #expect(merged.sessions.map(\.id) == ["s1", "s2", "s3"])
     }
 
-    @MainActor @Test func storeImportRoundTripThroughDisk() throws {
+    @MainActor @Test func storeImportRoundTripThroughDisk() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "curse-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let source = AppStore(directory: dir.appending(path: "a"), calendar: Fixtures.utc)
@@ -89,7 +89,37 @@ struct InterchangeTests {
         let again = try target.importFile(csv, isCSV: true)
         #expect(again.sessionsAdded == 0 && again.sessionsSkipped == 2)
 
+        await target.flush()
         let reopened = AppStore(directory: dir.appending(path: "b"), calendar: Fixtures.utc)
         #expect(reopened.data == target.data)
+    }
+}
+
+@Suite("Saving")
+struct SavingTests {
+    @MainActor private func makeStore() -> (AppStore, URL) {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "curse-test-\(UUID().uuidString)")
+        return (AppStore(directory: dir, calendar: Fixtures.utc), dir)
+    }
+
+    @MainActor @Test func aRunOfChangesReachesTheFileOnItsOwn() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(store.addChecklistItem("Water") == nil)
+        #expect(store.addChecklistItem("Stretch") == nil)
+        try await Task.sleep(for: AppStore.saveDelay * 4)
+        #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.checklistItems == ["Creatine", "Water", "Stretch"])
+    }
+
+    @MainActor @Test func flushWritesTheLatestAtOnceAndCompactly() async throws {
+        let (store, dir) = makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(store.addChecklistItem("Water") == nil)
+        store.removeChecklistItem("Creatine")
+        await store.flush()
+        #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.checklistItems == ["Water"])
+        // The app's own file skips export's indentation.
+        let text = String(decoding: try Data(contentsOf: dir.appending(path: "data.json")), as: UTF8.self)
+        #expect(!text.contains("\n"))
     }
 }

@@ -11,7 +11,7 @@ enum SaduMotif: Sendable, Hashable, CaseIterable {
     case eye
     /// Triangles meeting at a waist. Pulling days: back, biceps.
     case hourglass
-    /// Chevrons marching up the cloth. Leg days.
+    /// A zigzag mirrored about the panel's centre, so a chain of pale diamonds runs the length of the cloth. Leg days.
     case chevron
     /// A seeded field. Core work, and sessions with no muscle to go by.
     case grain
@@ -20,7 +20,7 @@ enum SaduMotif: Sendable, Hashable, CaseIterable {
     var period: Int {
         switch self {
         case .eye, .hourglass: 10
-        case .chevron: 6
+        case .chevron: 8
         case .grain: 4
         }
     }
@@ -55,10 +55,12 @@ enum SaduWeave {
     static let closingRows = 2
     /// Picks in the twill band that finishes a week.
     static let finishRows = 4
+    /// Picks in the plain band woven for a day with no session.
+    static let restRows = 8
     /// Picks woven for each logged set.
     static let rowsPerSet = 3
     /// Sets a session's length is drawn for, however few or many it logged.
-    static let drawnSets = 3...40
+    static let drawnSets = 8...40
 
     /// The border from the selvedge inward. The far border is the same, mirrored.
     private static let border: [(width: Int, lane: Lane)] = [
@@ -83,6 +85,31 @@ enum SaduWeave {
     /// The yarn on the face at `column` (0..<columns) and `row` of a session's length that is `rows` picks long.
     static func thread(column: Int, row: Int, of rows: Int, motif: SaduMotif) -> SaduThread {
         let end = ends[column]
+        guard case .panel = end.lane else { return border(end, row: row) }
+        return row >= rows - closingRows ? .gold : panel(motif, index: end.index, row: row, of: rows - closingRows)
+    }
+
+    /// The yarn at `column` and `row` (0..<restRows) of the band for a day with no session: the borders run on
+    /// unbroken, and the panel is left pale but for its dark edges and one small bead at its centre, so rest days in
+    /// a row can be counted.
+    static func rest(column: Int, row: Int) -> SaduThread {
+        let end = ends[column]
+        guard case .panel = end.lane else { return border(end, row: row) }
+        let across = abs(Double(end.index) - Double(panelWidth - 1) / 2)
+        let along = abs(Double(row) - Double(restRows - 1) / 2)
+        return across + along <= 2 ? .dark : gap(column: column, row: row)
+    }
+
+    /// The yarn at `column` and `row` of the band for weeks with no session: the borders run on and the panel is left
+    /// pale between its dark edges. It has no beads, since it stands for weeks rather than days.
+    static func gap(column: Int, row: Int) -> SaduThread {
+        let end = ends[column]
+        guard case .panel = end.lane else { return border(end, row: row) }
+        return end.index == 0 || end.index == panelWidth - 1 ? .dark : .pale
+    }
+
+    /// The yarn of a border end at `row`. The panel is not a border; it is pale here, and its callers weave it.
+    private static func border(_ end: End, row: Int) -> SaduThread {
         switch end.lane {
         case .plain(let thread):
             return thread
@@ -92,7 +119,7 @@ enum SaduWeave {
         case .grain:
             return end.index == 1 && row.isMultiple(of: 2) ? .pale : .red
         case .panel:
-            return row >= rows - closingRows ? .gold : panel(motif, index: end.index, row: row, of: rows - closingRows)
+            return .pale
         }
     }
 
@@ -117,7 +144,9 @@ enum SaduWeave {
     /// the middle of it.
     private static func panel(_ motif: SaduMotif, index: Int, row fullRow: Int, of rows: Int) -> SaduThread {
         if index == 0 || index == panelWidth - 1 { return .dark }
-        let woven = max(rows / motif.period, 1) * motif.period
+        let repeats = max(rows / motif.period, 1) * motif.period
+        // The legs chain takes one pick more where there is room, so it closes on a tip at both ends.
+        let woven = motif == .chevron && repeats < rows ? repeats + 1 : repeats
         let row = fullRow - (rows - woven) / 2
         if rows >= woven && !(0..<woven).contains(row) { return .pale }
         // Motifs are drawn on one half of the panel and mirrored, so every one is symmetrical about its centre.
@@ -130,7 +159,11 @@ enum SaduWeave {
         case .hourglass:
             return Double(across) <= along && across <= 4 ? .dark : .pale
         case .chevron:
-            return (9 - fromEdge + row) % 6 < 2 ? .dark : .pale
+            // A band two ends wide steps one end out from the middle on every pick and back in again; mirrored, the two
+            // bands meet in the middle once a repeat and outline a chain of pale diamonds. A repeat starts where they
+            // meet, so the chain starts on a closed tip.
+            let step = (row + motif.period / 2) % motif.period, reach = min(step, motif.period - step)
+            return (reach + 4...reach + 5).contains(fromEdge) ? .dark : .pale
         case .grain:
             return fromEdge % 3 == 2 && row % 4 == (fromEdge % 6 < 3 ? 0 : 2) ? .dark : .pale
         }

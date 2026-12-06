@@ -4,7 +4,7 @@ import SwiftUI
 // drawings, decorative and hidden from VoiceOver. Fill patterns take one tone from the caller, who keeps it a step
 // or two from the ground behind it.
 
-private extension Path {
+extension Path {
     mutating func addDiamond(centre: CGPoint, radius: CGFloat) {
         move(to: CGPoint(x: centre.x, y: centre.y - radius))
         addLine(to: CGPoint(x: centre.x + radius, y: centre.y))
@@ -314,6 +314,11 @@ struct TatreezStarMark: View {
     /// False works the stitches edge to edge with no cloth showing between them: for a star so small that the
     /// gaps would be fractions of a pixel and blur it.
     var stitched = true
+    /// A second colour for the heart (the centre stitch and the four around it) of a filled star.
+    var heart: RGBA?
+    /// While the star is being worked: how strongly each stitch shows, by its place in `TatreezStar.workOrder`.
+    /// The rim shows throughout, as it did before the work began.
+    var worked: ((Int) -> Double)?
 
     var body: some View {
         let scale = displayScale
@@ -323,18 +328,31 @@ struct TatreezStarMark: View {
             // one pixel, or none.
             let snap = { (value: CGFloat) in (value * scale).rounded() / scale }
             let gap = stitched ? max(1, (cell * 0.12 * scale).rounded()) / scale : 0
-            var stitches = Path()
+            var stitches = Path(), hearts = Path()
             for dy in -TatreezStar.radius...TatreezStar.radius {
                 for dx in -TatreezStar.radius...TatreezStar.radius {
                     guard filled ? TatreezStar.isStitched(dx: dx, dy: dy) : TatreezStar.isRim(dx: dx, dy: dy) else { continue }
                     let x = snap(CGFloat(dx + TatreezStar.radius) * cell), y = snap(CGFloat(dy + TatreezStar.radius) * cell)
                     let right = snap(CGFloat(dx + TatreezStar.radius + 1) * cell)
                     let bottom = snap(CGFloat(dy + TatreezStar.radius + 1) * cell)
-                    stitches.addRect(CGRect(x: x, y: y, width: max(1 / scale, right - x - gap),
-                                            height: max(1 / scale, bottom - y - gap)))
+                    let rect = CGRect(x: x, y: y, width: max(1 / scale, right - x - gap),
+                                      height: max(1 / scale, bottom - y - gap))
+                    let isHeart = heart != nil && TatreezStar.isHeart(dx: dx, dy: dy)
+                    if let worked, !TatreezStar.isRim(dx: dx, dy: dy),
+                       let rank = TatreezStar.workRank[TatreezStar.Stitch(dx: dx, dy: dy)] {
+                        let shown = worked(rank)
+                        if shown <= 0 { continue }
+                        if shown < 1 {
+                            let ink = isHeart ? heart ?? tone : tone
+                            context.fill(Path(rect), with: .color(ink.alpha(ink.a * shown).color))
+                            continue
+                        }
+                    }
+                    if isHeart { hearts.addRect(rect) } else { stitches.addRect(rect) }
                 }
             }
             context.fill(stitches, with: .color(tone.color))
+            if let heart { context.fill(hearts, with: .color(heart.color)) }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

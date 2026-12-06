@@ -180,6 +180,8 @@ struct ArchStatTile: View {
     /// The term's head word or its first letter, whichever suits the tile.
     let lettering: String
     var letteringSize: CGFloat = 48
+    /// When the tile arrived: its hem is woven, the net laid thread by thread and knotted, the ribbon row by row.
+    var weave: Date?
 
     var body: some View {
         let navy = tone == .navy
@@ -194,17 +196,24 @@ struct ArchStatTile: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(term.english.uppercased()).font(.display(11, weight: .semibold)).tracking(0.9)
                 .foregroundStyle(label.color)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value).font(.display(22, weight: .bold).monospacedDigit())
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text(unit.uppercased()).font(.display(11, weight: .semibold)).tracking(0.9)
+            // The unit goes under the value when the two don't fit side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(value).font(.display(22, weight: .bold).monospacedDigit()).lineLimit(1)
+                    Text(unit.uppercased()).font(.display(11, weight: .semibold)).tracking(0.9).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(value).font(.display(22, weight: .bold).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text(unit.uppercased()).font(.display(11, weight: .semibold)).tracking(0.9)
+                }
             }
             .foregroundStyle(ink.color)
         }
-        // The pale tile's block stays short of the ribbon and rides above it.
-        .frame(maxWidth: navy ? .infinity : 80, alignment: .leading)
+        // The pale tile's block stays short of the ribbon and rides above it, its foot level with the navy tile's.
+        .frame(maxWidth: navy ? .infinity : 100, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.bottom, hem + (navy ? 10 : 30))
+        .padding(.bottom, hem + (navy ? 10 : 32))
         .frame(maxWidth: .infinity, minHeight: 152, alignment: .bottomLeading)
         .background {
             ZStack(alignment: .bottom) {
@@ -216,7 +225,7 @@ struct ArchStatTile: View {
                         .padding(.top, 18)
                 }
                 if navy {
-                    KeffiyehNet(ink: palette.deepFill, ground: hemGround).frame(height: hem)
+                    WovenKeffiyehNet(ink: palette.deepFill, ground: hemGround, start: weave).frame(height: hem)
                 } else {
                     // The ribbon's upper edge runs from 104 pt along the foot to 76 pt up the trailing side (half
                     // the tile's height). Its fringe hangs straight down and fills the corner below the band.
@@ -228,6 +237,15 @@ struct ArchStatTile: View {
                         // where it lay.
                         let grow = fringe - 5
                         TatreezRibbon(band: 22, fringe: fringe, fringeLean: -tan(lay.radians))
+                            .mask {
+                                if let weave {
+                                    ThreadClock(start: weave, duration: WeftMask.duration(band: 22, width: 190)) { t in
+                                        WeftMask(band: 22, fringe: fringe, fringeLean: -tan(lay.radians), t: t)
+                                    }
+                                } else {
+                                    Rectangle()
+                                }
+                            }
                             .frame(width: 190)
                             .rotationEffect(-lay)
                             .offset(x: 51 + grow * sin(lay.radians) / 2, y: -13.6 + grow * (1 + cos(lay.radians)) / 2)

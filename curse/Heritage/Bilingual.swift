@@ -103,7 +103,7 @@ enum Lexicon: String, CaseIterable, Sendable {
         case .startSession: "ابدأ الجلسة"                // start the session
         case .volume: "الحجم التدريبي"                   // training volume
         case .muscleVolume: "الحجم التدريبي للعضلات"     // training volume per muscle
-        case .streak: "أسابيع متتالية"                   // consecutive weeks
+        case .streak: "أيام متتالية"                     // consecutive days
         case .cadence: "وتيرة التمرين"                   // training frequency / pace
         case .trainingLoad: "الحمل التدريبي"             // training load
         case .dailyChecklist: "قائمة المهام اليومية"     // daily task list

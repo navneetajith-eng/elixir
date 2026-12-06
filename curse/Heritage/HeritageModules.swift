@@ -54,11 +54,11 @@ struct TrainingLoadModule: View {
     }
 }
 
-/// Cadence: the Tatreez field (one stitch per training day, last six weeks) beside the week streak.
+/// Cadence: the Tatreez field (one stitch per training day, last six weeks) beside the day streak.
 struct CadenceModule: View {
     @Environment(\.palette) private var palette
     let grid: [[Bool]]
-    let streakWeeks: Int
+    let streakDays: Int
     let trainedDays: Int
 
     var body: some View {
@@ -68,7 +68,7 @@ struct CadenceModule: View {
                 TatreezMatrix(grid: grid.map { week in week.map { $0 ? 0 : nil } }, stitch: 16, gap: 4)
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 10) {
-                    stat("\(streakWeeks)", streakWeeks == 1 ? "WEEK STREAK" : "WEEKS STREAK")
+                    stat("\(streakDays)", "DAY STREAK")
                     stat("\(trainedDays)", "DAYS · 6 WK")
                 }
             }

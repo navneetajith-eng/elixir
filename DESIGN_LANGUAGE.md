@@ -94,6 +94,14 @@ a ribbon across one corner (band up to 24 pt). Accents are what make the screens
    40% along the foot to half-way up the side), with its fringe hanging straight down to fill the corner below it.
 7. **Working lists take net and sadu-teeth hems only.** Maroon there is kept for set marks and the primary action.
 
+## 4b. The opening splash
+
+The splash on a cold launch is the one screen exempt from rule 4: the owner asked for a full-screen wallpaper
+(2026-12-06), so the logo's border runs the full height down both sides, as on the icon. It is direction "Loom": the
+border woven row by row, the branch stitched in, the wordmark rising out of a gold thread, then a hand-off in which the
+branch and wordmark fly into the Home header. Code: `curse/Model/SplashGeometry.swift` and
+`curse/Heritage/SplashScreen.swift`. No other screen borrows its full-height borders.
+
 ## 5. Lettering
 
 - The lettering in a box is always that box's own Arabic term from `Lexicon` (`curse/Heritage/Bilingual.swift`).

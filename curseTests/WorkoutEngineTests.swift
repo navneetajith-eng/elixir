@@ -65,7 +65,7 @@ struct WorkoutEngineTests {
         #expect(Fmt.clock(125) == "2:05")
     }
 
-    @MainActor @Test func sessionLifecycle() throws {
+    @MainActor @Test func sessionLifecycle() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "curse-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = AppStore(directory: dir, calendar: Fixtures.utc)
@@ -90,11 +90,12 @@ struct WorkoutEngineTests {
         #expect(session.exercises.count == 1)
         #expect(relaunched.active == nil)
         #expect(relaunched.justFinished == session)
+        await relaunched.flush()
         #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.sessions.count == 1)
     }
 
     /// Regression: the draft file lives under "Application Support"; a percent-encoded path check never deleted it.
-    @MainActor @Test func finishedDraftIsRemovedFromDiskInDirectoryWithSpaces() throws {
+    @MainActor @Test func finishedDraftIsRemovedFromDiskInDirectoryWithSpaces() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "curse test \(UUID().uuidString)/Application Support")
         defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
         let store = AppStore(directory: dir, calendar: Fixtures.utc)
@@ -102,6 +103,7 @@ struct WorkoutEngineTests {
         store.logSet()
         #expect(store.finishSession() != nil)
         #expect(!FileManager.default.fileExists(atPath: dir.appending(path: "active.json").path(percentEncoded: false)))
+        await store.flush()
         let relaunched = AppStore(directory: dir, calendar: Fixtures.utc)
         #expect(relaunched.active == nil)
         #expect(relaunched.data.sessions.count == 1)
@@ -276,7 +278,7 @@ struct WorkoutEngineTests {
         #expect(store.active?.current?.input.reps == 10)
     }
 
-    @MainActor @Test func savePresetValidatesReplacesAndDeletes() throws {
+    @MainActor @Test func savePresetValidatesReplacesAndDeletes() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let arms = SplitTemplate(name: "  Arms ", exerciseIds: ["db-curl"], sets: 3, reps: 10, style: .straight)
@@ -304,6 +306,7 @@ struct WorkoutEngineTests {
 
         store.deletePreset(name: "Pull")
         #expect(store.data.splits.map(\.name) == ["Legs"])
+        await store.flush()
         #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.splits.map(\.name) == ["Legs"])
     }
 
@@ -410,7 +413,7 @@ struct WorkoutEngineTests {
         #expect(seen == [[20, 11, 3], [20, 12, 3], [22.5, 10, 3]])
     }
 
-    @MainActor @Test func deloadIsLighterShorterAndForgotten() throws {
+    @MainActor @Test func deloadIsLighterShorterAndForgotten() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let preset = try store.savePreset(SplitTemplate(name: "Arms", exerciseIds: ["db-curl"], sets: 3, reps: 10, style: .drop)).get()
@@ -436,6 +439,7 @@ struct WorkoutEngineTests {
         store.logSet(now: Fixtures.wednesday.addingTimeInterval(-3 * day + 180))
         let saved = try #require(store.finishSession(now: Fixtures.wednesday.addingTimeInterval(-3 * day + 3600)))
         #expect(saved.mode == .deload)
+        await store.flush()
         #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.sessions.last?.mode == .deload)
 
         // The next normal day picks up from the last real session, in the preset's own style.
@@ -446,7 +450,7 @@ struct WorkoutEngineTests {
         #expect(store.active?.current?.style == .drop)
     }
 
-    @MainActor @Test func addToPresetAppendsOnceAndOnlyKnownExercises() throws {
+    @MainActor @Test func addToPresetAppendsOnceAndOnlyKnownExercises() async throws {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         _ = try store.savePreset(SplitTemplate(name: "Arms", exerciseIds: ["db-curl"], sets: 3, reps: 10)).get()
@@ -455,6 +459,7 @@ struct WorkoutEngineTests {
         store.addToPreset(name: "Arms", exerciseId: "no-such-exercise")
         store.addToPreset(name: "Nope", exerciseId: "bench-press")
         #expect(store.data.splits.map(\.exerciseIds) == [["db-curl", "triceps-pushdown"]])
+        await store.flush()
         #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.splits.first?.exerciseIds == ["db-curl", "triceps-pushdown"])
     }
 

@@ -5,10 +5,15 @@ import SwiftUI
 struct SessionSummary: View {
     @Environment(AppStore.self) private var store
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("unit") private var unit: WeightUnit = .kg
     let session: WorkoutSession
 
     @State private var loggingWeight = false
+    /// When the New best card was first shown: its records rise in, a gold shine crosses the weights and the ribbon
+    /// at its foot is plaited. Nil with Reduce Motion, so the card rests as it is.
+    @State private var celebrated: Date?
+    @State private var recordsShown = false
 
     private let calendar = Calendar.training
 
@@ -102,6 +107,8 @@ struct SessionSummary: View {
 
     private func recordsTile(_ records: [SessionRecord]) -> some View {
         let ink = palette.ctaInk
+        // Inside the card's gold rule, 4 pt in from its edge.
+        let rule: CGFloat = 5
         return VStack(alignment: .leading, spacing: 10) {
             Text(records.count == 1 ? "NEW BEST" : "\(records.count) NEW BESTS")
                 .font(.display(11, weight: .semibold)).tracking(1.6)
@@ -113,14 +120,43 @@ struct SessionSummary: View {
                         .font(.system(size: 16, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 8)
-                    Text("\(Fmt.weight(record.weight)) \(record.unit.rawValue) × \(record.reps)")
-                        .font(.display(15, weight: .bold).monospacedDigit())
+                    GoldShine(start: celebrated) {
+                        Text("\(Fmt.weight(record.weight)) \(record.unit.rawValue) × \(record.reps)")
+                            .font(.display(15, weight: .bold).monospacedDigit())
+                    }
                 }
                 .foregroundStyle(ink.color)
                 .accessibilityElement(children: .combine)
             }
         }
+        .opacity(recordsShown ? 1 : 0)
+        .offset(y: recordsShown ? 0 : 10)
+        // Room for the plaited ribbon, clear of the last record.
+        .padding(.bottom, PlaitedRibbon.height - PlaitedRibbon.headroom)
         .heroCard(palette)
+        .overlay(alignment: .bottom) {
+            PlaitedRibbon(start: celebrated)
+                .padding(.horizontal, rule)
+                .padding(.bottom, rule + 2)
+        }
+        .onAppear {
+            guard !recordsShown else { return }
+            if reduceMotion {
+                recordsShown = true
+                return
+            }
+            celebrated = .now
+            withAnimation(.timingCurve(0.2, 0.7, 0.1, 1, duration: 0.7)) { recordsShown = true }
+        }
+        .task {
+            // The one moment allowed to celebrate: success as the records settle.
+            do {
+                try await Task.sleep(for: .milliseconds(700))
+            } catch {
+                return
+            }
+            Haptics.done()
+        }
     }
 
     // MARK: Exercises

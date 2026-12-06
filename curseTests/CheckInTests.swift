@@ -64,7 +64,7 @@ struct CheckInTests {
 
 @Suite("Body weight")
 struct BodyWeightTests {
-    @MainActor @Test func oneReadingPerDayRoundedToATenth() {
+    @MainActor @Test func oneReadingPerDayRoundedToATenth() async {
         let dir = FileManager.default.temporaryDirectory.appending(path: "curse-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = AppStore(directory: dir, calendar: Fixtures.utc)
@@ -78,6 +78,7 @@ struct BodyWeightTests {
         #expect(store.data.bodyEntries.map(\.weight) == [79.5, 81])
         #expect(store.bodyEntriesNewestFirst.first?.weight == 81)
 
+        await store.flush()
         let reopened = AppStore(directory: dir, calendar: Fixtures.utc)
         #expect(reopened.data.bodyEntries.count == 2)
         reopened.deleteBodyEntry(id: reopened.bodyEntriesNewestFirst[0].id)

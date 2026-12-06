@@ -15,12 +15,15 @@ struct RotaryDial: View {
     var prominent = false
 
     static let maxSec = 300
+    /// How often a stopped dial's timeline fires: in effect never, since nothing on it changes with time.
+    private static let idleRefresh: TimeInterval = 3600
     private let tickCount = 60
 
     @State private var pulse = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Once a second while resting; stopped, there's nothing to count, so the dial isn't redrawn.
+        TimelineView(.periodic(from: .now, by: startedAt == nil ? Self.idleRefresh : 1)) { context in
             let elapsed = startedAt.map { max(0, Int(context.date.timeIntervalSince($0))) }
             dial(elapsed: elapsed)
         }
@@ -94,15 +97,22 @@ struct RotaryDial: View {
     private func ticks(size: CGFloat, progress: Double, over: Bool, running: Bool) -> some View {
         let lit = Int((progress * Double(tickCount)).rounded(.down))
         let targetTick = Int(Double(targetSec) / Double(Self.maxSec) * Double(tickCount))
-        return ZStack {
-            ForEach(0..<tickCount, id: \.self) { i in
+        let count = tickCount
+        let palette = palette
+        // One drawing for all 60 ticks rather than 60 views, since the dial redraws every second while resting.
+        return Canvas { context, canvasSize in
+            context.translateBy(x: canvasSize.width / 2, y: canvasSize.height / 2)
+            for i in 0..<count {
                 let major = i % 5 == 0
                 let isLit = running && (over || i < lit)
-                Capsule()
-                    .fill((isLit ? palette.activeThumb : palette.inkMuted.alpha(i == targetTick ? 1 : 0.55)).color)
-                    .frame(width: major || i == targetTick ? 2 : 1.2, height: i == targetTick ? size * 0.07 : (major ? size * 0.05 : size * 0.03))
-                    .offset(y: -size / 2 + size * 0.06)
-                    .rotationEffect(.degrees(Double(i) / Double(tickCount) * 360))
+                let width: CGFloat = major || i == targetTick ? 2 : 1.2
+                let height = i == targetTick ? size * 0.07 : (major ? size * 0.05 : size * 0.03)
+                // Centred on a point 0.06 of the dial in from its rim, then turned into place about the centre.
+                let tick = CGRect(x: -width / 2, y: -size / 2 + size * 0.06 - height / 2, width: width, height: height)
+                var turned = context
+                turned.rotate(by: .degrees(Double(i) / Double(count) * 360))
+                turned.fill(Capsule().path(in: tick),
+                            with: .color((isLit ? palette.activeThumb : palette.inkMuted.alpha(i == targetTick ? 1 : 0.55)).color))
             }
         }
         .frame(width: size, height: size)

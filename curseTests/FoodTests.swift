@@ -132,7 +132,7 @@ struct FoodTests {
         #expect(over.eaten < 1 && over.eaten > over.goal)
     }
 
-    @MainActor @Test func storeLogsListsAndRemovesFood() {
+    @MainActor @Test func storeLogsListsAndRemovesFood() async {
         let dir = FileManager.default.temporaryDirectory.appending(path: "curse-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = AppStore(directory: dir, calendar: Fixtures.utc)
@@ -149,6 +149,7 @@ struct FoodTests {
         #expect(store.foodEntries(on: yesterday).first?.dateISO == "2026-12-01T12:00:00Z")
         #expect(store.recentFoods().map(\.name) == ["Shawarma bowl", "Oats"])
 
+        await store.flush()
         let reopened = AppStore(directory: dir, calendar: Fixtures.utc)
         #expect(reopened.data.foodEntries.count == 3)
         reopened.deleteFood(id: reopened.foodEntries(on: now)[0].id)

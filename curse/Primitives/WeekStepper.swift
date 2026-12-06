@@ -5,6 +5,8 @@ struct WeekStepper: View {
     @Environment(\.palette) private var palette
     @Binding var offset: Int
     var calendar: Calendar = .training
+    /// The furthest week back there is anything to show; nil lets it step back without end.
+    var earliest: Int?
 
     /// A date inside the week `offset` weeks from now.
     static func date(offset: Int, calendar: Calendar = .training, now: Date = Date()) -> Date {
@@ -33,7 +35,10 @@ struct WeekStepper: View {
             return "\(first.formatted(style)) – \(last.formatted(style))".uppercased()
         }()
         HStack(spacing: 4) {
+            let atStart = earliest.map { offset <= $0 } ?? false
             arrow("chevron.left", label: "Previous week") { offset -= 1 }
+                .disabled(atStart)
+                .opacity(atStart ? 0.3 : 1)
             Spacer(minLength: 0)
             VStack(spacing: 2) {
                 Text(range).font(.display(13, weight: .bold).monospacedDigit()).tracking(1.2)

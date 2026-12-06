@@ -176,7 +176,7 @@ struct ScriptLetteringTests {
     @Test func homeBoxesSetTheirOwnTerms() {
         #expect(Lexicon.todaysWorkout.headWord == "تمرين")
         #expect(Lexicon.sessionInProgress.headWord == "جلسة")
-        #expect(Lexicon.streak.headWord == "أسابيع")
+        #expect(Lexicon.streak.headWord == "أيام")
         #expect(Lexicon.volume.initial == "\u{062D}")
         #expect(Lexicon.brand.initial == "\u{0625}")
         #expect(Lexicon.startSession.initial == "\u{0627}")

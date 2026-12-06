@@ -53,8 +53,11 @@ final class AppStore {
 
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let calendar: Calendar
+    @ObservationIgnored private let file: DataFile
+    /// Counts saves, so the file only ever moves forward to a newer snapshot.
+    @ObservationIgnored private var saveCount = 0
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
 
-    private var dataURL: URL { directory.appending(path: "data.json") }
     private var activeURL: URL { directory.appending(path: "active.json") }
 
     init(directory: URL? = nil, calendar: Calendar = .training, seedDemo: Bool = false) {
@@ -66,6 +69,7 @@ final class AppStore {
         var loadNotice: String?
         var loaded = Seed.initialData
         let dataURL = dir.appending(path: "data.json")
+        self.file = DataFile(url: dataURL)
         if let bytes = try? Data(contentsOf: dataURL) {
             do {
                 loaded = try Interchange.decodeJSON(bytes)
@@ -94,9 +98,34 @@ final class AppStore {
 
     // MARK: Persistence
 
+    /// How long a save waits for more changes, so a run of taps is written once.
+    static let saveDelay = Duration.milliseconds(250)
+
+    /// Saves the data shortly, off the main thread: encoding and writing the whole file takes long enough to drop
+    /// frames once there's a year of history. `flush()` writes at once.
     func save() {
+        saveCount += 1
+        pendingSave?.cancel()
+        let snapshot = data, count = saveCount, file = file
+        pendingSave = Task { [weak self] in
+            do {
+                try await Task.sleep(for: Self.saveDelay)
+                try await file.write(snapshot, count: count)
+            } catch is CancellationError {
+                // A newer save took this one's place.
+            } catch {
+                self?.notice = "Couldn't save: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Writes the latest data now, waiting for any write already under way. For leaving the foreground, and for
+    /// reopening the file straight after a change.
+    func flush() async {
+        pendingSave?.cancel()
+        pendingSave = nil
         do {
-            try Interchange.encodeJSON(data).write(to: dataURL, options: [.atomic, .completeFileProtection])
+            try await file.write(data, count: saveCount)
         } catch {
             notice = "Couldn't save: \(error.localizedDescription)"
         }
@@ -119,7 +148,7 @@ final class AppStore {
     func exercise(_ id: String) -> ExerciseDefinition? { data.exercises.first { $0.id == id } }
 
     var sessionsNewestFirst: [WorkoutSession] {
-        data.sessions.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        data.sessions.sorted(byDate: \.date, newestFirst: true)
     }
 
     func checklist(for day: Date) -> DailyChecklist {
@@ -443,7 +472,7 @@ final class AppStore {
     // MARK: Bodyweight
 
     var bodyEntriesNewestFirst: [BodyEntry] {
-        data.bodyEntries.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        data.bodyEntries.sorted(byDate: \.date, newestFirst: true)
     }
 
     /// Records a bodyweight reading. A second reading on the same day replaces the first.
@@ -454,7 +483,7 @@ final class AppStore {
         data.bodyEntries.removeAll { entry in entry.date.map { DayKey.string($0, calendar: calendar) == day } ?? false }
         data.bodyEntries.append(BodyEntry(id: UUID().uuidString, dateISO: ISODate.string(date),
                                           weight: (weight * 10).rounded() / 10, unit: unit))
-        data.bodyEntries.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        data.bodyEntries = data.bodyEntries.sorted(byDate: \.date)
         save()
         return true
     }
@@ -471,14 +500,14 @@ final class AppStore {
         let key = DayKey.string(day, calendar: calendar)
         return data.foodEntries
             .filter { entry in entry.date.map { DayKey.string($0, calendar: calendar) == key } ?? false }
-            .sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+            .sorted(byDate: \.date)
     }
 
     /// Foods logged before, newest first, one per name: what the Recent list offers to log again.
     func recentFoods(limit: Int = 12) -> [FoodEntry] {
         var seen = Set<String>()
         return data.foodEntries
-            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+            .sorted(byDate: \.date, newestFirst: true)
             .filter { seen.insert($0.name.lowercased()).inserted }
             .prefix(limit)
             .map { $0 }
@@ -494,7 +523,7 @@ final class AppStore {
         data.foodEntries.append(FoodEntry(id: UUID().uuidString, dateISO: ISODate.string(stamp), meal: meal,
                                           name: draft.cleanName, kcal: draft.kcal, protein: round(draft.protein),
                                           carbs: round(draft.carbs), fat: round(draft.fat), source: draft.source))
-        data.foodEntries.sort { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+        data.foodEntries = data.foodEntries.sorted(byDate: \.date)
         save()
         return true
     }
@@ -539,5 +568,23 @@ final class AppStore {
         data = merged
         save()
         return report
+    }
+}
+
+/// The store's file, written off the main thread one save at a time. A save older than the last one written is
+/// skipped, so a slow write can never put back older data over newer.
+private actor DataFile {
+    let url: URL
+    private var written = 0
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    /// Writes `data` unless a newer save (higher `count`) is already on disk.
+    func write(_ data: AppData, count: Int) throws {
+        guard count > written else { return }
+        try Interchange.encodeJSON(data, pretty: false).write(to: url, options: [.atomic, .completeFileProtection])
+        written = count
     }
 }

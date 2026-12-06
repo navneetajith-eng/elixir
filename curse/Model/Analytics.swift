@@ -41,7 +41,7 @@ enum Analytics {
     static func sessions(_ sessions: [WorkoutSession], inWeekContaining date: Date, calendar: Calendar) -> [WorkoutSession] {
         guard let week = calendar.dateInterval(of: .weekOfYear, for: date) else { return [] }
         return sessions.filter { s in s.date.map { week.contains($0) } ?? false }
-            .sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+            .sorted(byDate: \.date)
     }
 
     /// Whole days since each muscle was last trained as a primary mover. Muscles never trained are absent.
@@ -208,6 +208,21 @@ enum Analytics {
             streak += 1
         }
         return streak
+    }
+
+    /// Training days in the current run: every day trained this week, and every day trained in each week before it,
+    /// back to the first week that fell short of `target` days. Rest days never break the run; a week that ended
+    /// short does. An unfinished current week never breaks it, and several sessions on one day count as one day.
+    static func dayStreak(sessions: [WorkoutSession], target: Int, now: Date, calendar: Calendar) -> Int {
+        let lookback = 104
+        let counts = cadence(sessions: sessions, weeks: lookback, endingOn: now, calendar: calendar)
+            .map { $0.filter { $0 }.count }
+        guard var days = counts.last else { return 0 }
+        for count in counts.dropLast().reversed() {
+            guard count >= target else { break }
+            days += count
+        }
+        return days
     }
 
     // MARK: Routine

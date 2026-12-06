@@ -348,8 +348,55 @@ enum ISODate {
     }
 
     static func parse(_ string: String) -> Date? {
+        if let date = parseOwnForm(string) { return date }
         if let date = try? Date.ISO8601FormatStyle().parse(string) { return date }
         return try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string)
+    }
+
+    /// The form `string(_:)` writes, `2026-12-06T22:03:00Z`, read by hand. The format styles take about 2 µs a
+    /// call, which charts and sorts over hundreds of sessions pay many times a frame. Anything else (an offset,
+    /// fractional seconds, a day past the month's end, a year outside 1900–9999) is left to them.
+    private static func parseOwnForm(_ string: String) -> Date? {
+        guard string.utf8.count == 20 else { return nil }
+        var text = string
+        // The string's own UTF-8 bytes, read in place rather than copied out.
+        guard let (year, month, day, hour, minute, second) = text.withUTF8({ b -> (Int, Int, Int, Int, Int, Int)? in
+            guard b[4] == UInt8(ascii: "-"), b[7] == UInt8(ascii: "-"), b[10] == UInt8(ascii: "T"),
+                  b[13] == UInt8(ascii: ":"), b[16] == UInt8(ascii: ":"), b[19] == UInt8(ascii: "Z") else { return nil }
+            func number(_ digits: Range<Int>) -> Int? {
+                var value = 0
+                for i in digits {
+                    guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(b[i]) else { return nil }
+                    value = value * 10 + Int(b[i] - UInt8(ascii: "0"))
+                }
+                return value
+            }
+            guard let year = number(0..<4), let month = number(5..<7), let day = number(8..<10),
+                  let hour = number(11..<13), let minute = number(14..<16), let second = number(17..<19)
+            else { return nil }
+            return (year, month, day, hour, minute, second)
+        }), (1900...9999).contains(year), (1...12).contains(month), hour < 24, minute < 60, second < 60
+        else { return nil }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+        guard (1...monthDays).contains(day) else { return nil }
+        // Days from 1970-01-01, counting years from March so the leap day falls last (Hinnant's days_from_civil).
+        let y = month <= 2 ? year - 1 : year
+        let era = y / 400, yearOfEra = y % 400
+        let dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        let days = era * 146_097 + dayOfEra - 719_468
+        return Date(timeIntervalSince1970: TimeInterval(days * 86_400 + hour * 3_600 + minute * 60 + second))
+    }
+}
+
+extension Sequence {
+    /// Sorted by a date read once per element rather than twice per comparison, since reading it is most of a
+    /// sort's cost. Undated elements count as the distant past.
+    func sorted(byDate date: (Element) -> Date?, newestFirst: Bool = false) -> [Element] {
+        map { (date($0) ?? .distantPast, $0) }
+            .sorted { newestFirst ? $0.0 > $1.0 : $0.0 < $1.0 }
+            .map(\.1)
     }
 }
 

@@ -37,7 +37,7 @@ struct ChecklistTests {
         #expect(store.checklist(for: Fixtures.wednesday).done.isEmpty)
     }
 
-    @MainActor @Test func itemsAreAddedOrderedRemovedAndSaved() {
+    @MainActor @Test func itemsAreAddedOrderedRemovedAndSaved() async {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         #expect(store.addChecklistItem("  Water ") == nil)
@@ -54,6 +54,7 @@ struct ChecklistTests {
         store.removeChecklistItem("Creatine")
         store.removeChecklistItem("Not there")
         #expect(store.data.checklistItems == ["Stretch", "Water"])
+        await store.flush()
         #expect(AppStore(directory: dir, calendar: Fixtures.utc).data.checklistItems == ["Stretch", "Water"])
 
         // The list stops at the cap.
@@ -62,7 +63,7 @@ struct ChecklistTests {
         #expect(DataValidator.validate(store.data).isEmpty)
     }
 
-    @MainActor @Test func ticksArePerDayAndOnlyForListedItems() {
+    @MainActor @Test func ticksArePerDayAndOnlyForListedItems() async {
         let (store, dir) = makeStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let nextDay = Fixtures.wednesday.addingTimeInterval(86_400)
@@ -70,6 +71,7 @@ struct ChecklistTests {
         store.toggle("Hydration", on: Fixtures.wednesday)
         #expect(store.checklist(for: Fixtures.wednesday).done == ["Creatine"])
         #expect(store.checklist(for: nextDay).done.isEmpty)
+        await store.flush()
         #expect(AppStore(directory: dir, calendar: Fixtures.utc).checklist(for: Fixtures.wednesday).done == ["Creatine"])
 
         store.toggle("Creatine", on: Fixtures.wednesday)

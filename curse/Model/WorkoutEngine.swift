@@ -58,7 +58,7 @@ enum WorkoutEngine {
     /// Newest first, deload sessions after all the others: a lighter recovery day is only "last time" for an
     /// exercise that has never been done on a normal day.
     private static func reference(_ sessions: [WorkoutSession]) -> [WorkoutSession] {
-        let newestFirst = sessions.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        let newestFirst = sessions.sorted(byDate: \.date, newestFirst: true)
         return newestFirst.filter { $0.mode != .deload } + newestFirst.filter { $0.mode == .deload }
     }
 

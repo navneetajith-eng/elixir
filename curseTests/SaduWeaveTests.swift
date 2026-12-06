@@ -20,6 +20,75 @@ struct SaduWeaveTests {
         }
     }
 
+    /// Even the shortest legs day weaves several links of the chain, not one zigzag: the two bands meet in the middle
+    /// once a repeat, closing a pale diamond between each meeting. The end inside each dark edge stays pale all along.
+    @Test func theShortestLegsDayWeavesAChainOfDiamonds() {
+        let rows = SaduWeave.rows(forSets: 1), inner = panel.lowerBound
+        let picks = 0..<rows - SaduWeave.closingRows
+        func yarn(_ index: Int, _ row: Int) -> SaduThread {
+            SaduWeave.thread(column: inner + index, row: row, of: rows, motif: .chevron)
+        }
+        let tips = picks.filter { yarn(9, $0) == .dark && yarn(10, $0) == .dark }
+        #expect(tips == [0, 8, 16], "the chain starts on a closed tip, one to a repeat")
+        for row in picks {
+            #expect(yarn(1, row) == .pale && yarn(18, row) == .pale, "row \(row)")
+        }
+    }
+
+    /// Where there is room, the chain takes one pick more than its whole links, so it closes on a tip at both ends.
+    @Test func aLongerLegsDayClosesItsChainAtBothEnds() {
+        let rows = SaduWeave.rows(forSets: 18), inner = panel.lowerBound
+        let tips = (0..<rows - SaduWeave.closingRows).filter { row in
+            [9, 10].allSatisfy { SaduWeave.thread(column: inner + $0, row: row, of: rows, motif: .chevron) == .dark }
+        }
+        #expect(tips == Array(stride(from: 2, through: 50, by: 8)))
+    }
+
+    /// A rest day's panel is pale between its dark edges but for one bead at its centre: the same from either edge,
+    /// and its panel the same from either end. The borders run on as they do beside a session.
+    @Test func aRestDayIsAPaleBandWithOneBead() {
+        let inner = panel.lowerBound
+        var bead: [(index: Int, row: Int)] = []
+        for row in 0..<SaduWeave.restRows {
+            for column in 0..<SaduWeave.columns {
+                let rest = SaduWeave.rest(column: column, row: row)
+                #expect(rest == SaduWeave.rest(column: SaduWeave.columns - 1 - column, row: row))
+                guard panel.contains(column) else {
+                    #expect(rest == SaduWeave.thread(column: column, row: row, of: rows, motif: .eye),
+                            "row \(row) column \(column)")
+                    continue
+                }
+                #expect(rest == SaduWeave.rest(column: column, row: SaduWeave.restRows - 1 - row))
+                if column == inner || column == panel.upperBound - 1 {
+                    #expect(rest == .dark)
+                } else if rest == .dark {
+                    bead.append((column - inner, row))
+                } else {
+                    #expect(rest == .pale, "row \(row) column \(column)")
+                }
+            }
+        }
+        #expect(bead.count == 12)
+        #expect(Set(bead.map(\.index)) == [8, 9, 10, 11])
+        #expect(Set(bead.map(\.row)) == [2, 3, 4, 5])
+    }
+
+    /// Weeks with no session are one plain band: no beads, since they stand for weeks rather than days.
+    @Test func aGapOfWeeksIsAPlainBandWithNoBeads() {
+        for row in 0..<ClothLayout.gapPicks {
+            for column in 0..<SaduWeave.columns {
+                let gap = SaduWeave.gap(column: column, row: row)
+                if panel.contains(column) {
+                    let edge = column == panel.lowerBound || column == panel.upperBound - 1
+                    #expect(gap == (edge ? .dark : .pale), "row \(row) column \(column)")
+                } else {
+                    #expect(gap == SaduWeave.thread(column: column, row: row, of: rows, motif: .eye),
+                            "row \(row) column \(column)")
+                }
+            }
+        }
+    }
+
     @Test(arguments: SaduMotif.allCases)
     func selvedgesAreDarkAndThePanelIsEdgedInDark(_ motif: SaduMotif) {
         for row in 0..<rows - SaduWeave.closingRows {

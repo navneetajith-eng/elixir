@@ -26,9 +26,10 @@ struct MergeReport: Equatable, Sendable {
 enum Interchange {
     // MARK: JSON
 
-    static func encodeJSON(_ data: AppData) throws -> Data {
+    /// Readable for export; `pretty: false` for the app's own file, which is about half the size and quicker to write.
+    static func encodeJSON(_ data: AppData, pretty: Bool = true) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if pretty { encoder.outputFormatting = [.prettyPrinted, .sortedKeys] }
         return try encoder.encode(data)
     }
 

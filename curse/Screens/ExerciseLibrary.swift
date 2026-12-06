@@ -46,7 +46,6 @@ struct ExerciseLibrary: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
         }
-        .mask { Rectangle().ignoresSafeArea(edges: .bottom) }
         .background(palette.canvas.color.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $building) { ExerciseBuilder() }

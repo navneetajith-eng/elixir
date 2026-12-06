@@ -178,6 +178,9 @@ enum ThemeMode: String, CaseIterable, Sendable {
 enum Appearance: String, CaseIterable, Sendable {
     case system, light, dark
 
+    /// Light until the user picks otherwise in Settings.
+    static let standard: Appearance = .light
+
     var displayName: String {
         switch self {
         case .system: "System"

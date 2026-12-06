@@ -188,13 +188,13 @@ struct BranchEmblem: View {
         var edge: RGBA?
     }
 
-    private enum Slot { case primary, second, third }
+    enum Slot: Sendable { case primary, second, third }
 
     /// Design space, in points: x 0–100, y 0–164, stem on x = 50.
-    private static let space = CGSize(width: 100, height: 164)
+    static let space = CGSize(width: 100, height: 164)
 
     /// Right-hand leaves as (base, tip, half-width, colour); the left side mirrors them.
-    private static let leaves: [(base: CGPoint, tip: CGPoint, width: CGFloat, slot: Slot)] = [
+    static let leaves: [(base: CGPoint, tip: CGPoint, width: CGFloat, slot: Slot)] = [
         (CGPoint(x: 73, y: 65), CGPoint(x: 88, y: 42), 9.5, .second),
         (CGPoint(x: 56, y: 79), CGPoint(x: 71, y: 53), 9.5, .third),
         (CGPoint(x: 54, y: 97), CGPoint(x: 90, y: 62), 11, .primary),
@@ -205,10 +205,10 @@ struct BranchEmblem: View {
     ]
 
     /// Chevron strokes of the crown: where each leaves the stem, and how far it reaches up and out.
-    private static let crown: [(y: CGFloat, reach: CGFloat)] = [(20, 8), (29, 11), (38, 14), (48, 15)]
+    static let crown: [(y: CGFloat, reach: CGFloat)] = [(20, 8), (29, 11), (38, 14), (48, 15)]
 
     /// A pointed leaf blade from `base` to `tip`, fuller on its upper side.
-    private nonisolated static func leaf(base: CGPoint, tip: CGPoint, width: CGFloat) -> Path {
+    nonisolated static func leaf(base: CGPoint, tip: CGPoint, width: CGFloat) -> Path {
         let dx = tip.x - base.x, dy = tip.y - base.y
         let span = max(0.001, (dx * dx + dy * dy).squareRoot())
         let nx = -dy / span, ny = dx / span
@@ -221,11 +221,16 @@ struct BranchEmblem: View {
         return path
     }
 
-    var body: some View {
-        let tones = tones ?? (palette.logoNeedsEdge
+    /// The emblem's own colours on the canvas of `palette`.
+    static func standardTones(_ palette: Palette) -> Tones {
+        palette.logoNeedsEdge
             ? Tones(primary: palette.ctaFill, second: palette.barFill, third: palette.hardware,
                     stem: palette.pigment(at: 0), edge: palette.hardware)
-            : Tones(primary: palette.pigment(at: 0), second: palette.pigment(at: 1), third: palette.hardware))
+            : Tones(primary: palette.pigment(at: 0), second: palette.pigment(at: 1), third: palette.hardware)
+    }
+
+    var body: some View {
+        let tones = tones ?? Self.standardTones(palette)
         let stem = tones.stem ?? tones.primary
         Canvas { context, size in
             let unit = size.height / Self.space.height
