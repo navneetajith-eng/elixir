@@ -95,17 +95,10 @@ enum SaduWeave {
     static func rest(column: Int, row: Int) -> SaduThread {
         let end = ends[column]
         guard case .panel = end.lane else { return border(end, row: row) }
+        if end.index == 0 || end.index == panelWidth - 1 { return .dark }
         let across = abs(Double(end.index) - Double(panelWidth - 1) / 2)
         let along = abs(Double(row) - Double(restRows - 1) / 2)
-        return across + along <= 2 ? .dark : gap(column: column, row: row)
-    }
-
-    /// The yarn at `column` and `row` of the band for weeks with no session: the borders run on and the panel is left
-    /// pale between its dark edges. It has no beads, since it stands for weeks rather than days.
-    static func gap(column: Int, row: Int) -> SaduThread {
-        let end = ends[column]
-        guard case .panel = end.lane else { return border(end, row: row) }
-        return end.index == 0 || end.index == panelWidth - 1 ? .dark : .pale
+        return across + along <= 2 ? .dark : .pale
     }
 
     /// The yarn of a border end at `row`. The panel is not a border; it is pale here, and its callers weave it.
@@ -132,6 +125,15 @@ enum SaduWeave {
         case .grain: return .red
         case .panel: return min(end.index, panelWidth - 1 - end.index).isMultiple(of: 2) ? .dark : .pale
         }
+    }
+
+    /// The ends bare warp is drawn with: each one's yarn, and its centre counted in ends from the near selvedge. Every
+    /// other end is drawn, counted from the nearer edge so both halves show the same yarns; the two middle ends, as
+    /// far from either edge, share one yarn on the centre line.
+    static let bareWarp: [(yarn: SaduThread, centre: Double)] = (0..<columns).compactMap { column in
+        let mirror = columns - 1 - column
+        guard min(column, mirror).isMultiple(of: 2), column != mirror + 1 else { return nil }
+        return (warp(column: column), column + 1 == mirror ? Double(columns) / 2 : Double(column) + 0.5)
     }
 
     /// The twill band that finishes a week: gold and red stepping one end over on every pick.

@@ -26,6 +26,19 @@ struct PaletteTests {
         #expect(p.hardwareInk.r > p.hardwareInk.g && p.hardwareInk.g > p.hardwareInk.b)
     }
 
+    /// Bare warp is fine yarn laid over the ground, so its tone is judged as it shows: blended onto the canvas, or
+    /// onto navy for the woven moment. Maroon holds at least 2:1 on either ground and stays maroon.
+    @Test(arguments: ThemeMode.allCases)
+    func maroonWarpShowsOnItsGround(_ mode: ThemeMode) {
+        let p = mode.palette
+        for (ground, onDark) in [(p.canvas, false), (p.deepFill, true)] {
+            let tone = p.warpTone(.red, onDark: onDark)
+            let shown = ground.mixed(with: tone.alpha(1), tone.a)
+            #expect(RGBA.contrast(shown, ground) >= 2, "\(mode) maroon warp, onDark \(onDark)")
+            #expect(shown.r > shown.g && shown.r > shown.b, "\(mode) maroon warp keeps its hue")
+        }
+    }
+
     @Test func mixingMovesPartWayToTheOtherColour() {
         let navy = RGBA(hex: 0x091721), ivory = RGBA(hex: 0xF4EDE2)
         let close = { (x: RGBA, y: RGBA) in [x.r - y.r, x.g - y.g, x.b - y.b, x.a - y.a].allSatisfy { abs($0) < 1e-9 } }

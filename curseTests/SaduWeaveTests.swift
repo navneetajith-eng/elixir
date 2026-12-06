@@ -73,20 +73,17 @@ struct SaduWeaveTests {
         #expect(Set(bead.map(\.row)) == [2, 3, 4, 5])
     }
 
-    /// Weeks with no session are one plain band: no beads, since they stand for weeks rather than days.
-    @Test func aGapOfWeeksIsAPlainBandWithNoBeads() {
-        for row in 0..<ClothLayout.gapPicks {
-            for column in 0..<SaduWeave.columns {
-                let gap = SaduWeave.gap(column: column, row: row)
-                if panel.contains(column) {
-                    let edge = column == panel.lowerBound || column == panel.upperBound - 1
-                    #expect(gap == (edge ? .dark : .pale), "row \(row) column \(column)")
-                } else {
-                    #expect(gap == SaduWeave.thread(column: column, row: row, of: rows, motif: .eye),
-                            "row \(row) column \(column)")
-                }
-            }
+    /// Bare warp, for today and for weeks off, shows the same yarns in both halves: every other end counted from the
+    /// nearer edge, the middle pair sharing one yarn on the centre line.
+    @Test func bareWarpIsTheSameFromEitherEdge() {
+        let lines = SaduWeave.bareWarp
+        let yarns = Dictionary(uniqueKeysWithValues: lines.map { ($0.centre, $0.yarn) })
+        for line in lines {
+            #expect(yarns[Double(SaduWeave.columns) - line.centre] == line.yarn, "centre \(line.centre)")
         }
+        #expect(yarns[Double(SaduWeave.columns) / 2] != nil)
+        #expect(lines.count == SaduWeave.columns / 2)
+        #expect(Set(lines.map(\.yarn)) == Set(SaduThread.allCases))
     }
 
     @Test(arguments: SaduMotif.allCases)

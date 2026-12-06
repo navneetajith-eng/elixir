@@ -27,6 +27,18 @@ extension Palette {
         case .gold: hardware
         }
     }
+
+    /// The tone a bare warp end of `thread` is drawn in: on the canvas, or `onDark`, on a navy ground. On a dark ground
+    /// maroon all but vanishes, so there it is taken part of the way to the pale thread, keeping its hue.
+    func warpTone(_ thread: SaduThread, onDark: Bool) -> RGBA {
+        let darkGround = onDark || logoNeedsEdge
+        return switch thread {
+        case .pale: onDark ? weavePale.alpha(0.6) : inkMuted.alpha(0.75)
+        case .dark where darkGround: (onDark ? weavePale : inkMuted).alpha(0.35)
+        case .red where darkGround: yarn(.red).mixed(with: weavePale, 0.4).alpha(0.85)
+        case .dark, .red, .gold: yarn(thread).alpha(0.85)
+        }
+    }
 }
 
 /// A piece of the sadu runner lying along the screen, drawn thread by thread: picks run from left to right and the
@@ -37,7 +49,7 @@ struct SaduCloth: View {
         case session(SaduMotif)
         /// A day with no session: the borders run on and the panel is left plain but for one bead.
         case rest
-        /// Weeks with no session: the borders run on and the panel is left plain.
+        /// Weeks with no session: bare warp left unwoven between the seams. It lies mid-cloth, so it has no beam.
         case gap
         /// The twill band that opens a week.
         case finish
@@ -62,8 +74,8 @@ struct SaduCloth: View {
     }
 
     /// Draws the first `woven` of the `picks` picks of `piece` (all of them by default), its first pick's top left
-    /// corner at `origin`. Bare warp is drawn the length of `picks`, with its beam at the far end, or at the near end
-    /// for the lead. `onDark` lightens the warp
+    /// corner at `origin`. Bare warp is drawn the length of `picks`, with its beam at the far end, at the near end
+    /// for the lead, and none for a gap. `onDark` lightens the warp
     /// for a navy ground; `antialiased` false keeps edges hard where `thread` is not a whole number of pixels, so
     /// neighbouring threads leave no seam between them.
     nonisolated static func draw(_ piece: Piece, picks: Int, woven: Int? = nil, at origin: CGPoint, thread: CGFloat,
@@ -71,28 +83,18 @@ struct SaduCloth: View {
                                  antialiased: Bool = true) {
         let columns = SaduWeave.columns
         let style = FillStyle(antialiased: antialiased)
-        if piece == .warp || piece == .lead {
-            // Every other end, each a single fine yarn with air either side, so the warp reads as unwoven. They are
-            // counted from the nearer edge, so both halves show the same yarns; the two middle ends, as far from
-            // either edge, share one yarn between them.
+        if piece == .warp || piece == .lead || piece == .gap {
+            // Each end a single fine yarn with air either side, so the warp reads as unwoven.
             let length = CGFloat(picks) * thread
             var ends: [SaduThread: Path] = [:]
-            for column in 0..<columns where min(column, columns - 1 - column).isMultiple(of: 2) {
-                let mirror = columns - 1 - column
-                if column == mirror + 1 { continue }
-                let middle = column + 1 == mirror
-                let y = origin.y + (middle ? CGFloat(columns) / 2 : CGFloat(column) + 0.5) * thread
-                ends[SaduWeave.warp(column: column), default: Path()]
-                    .addRect(CGRect(x: origin.x, y: y - 0.5, width: length, height: 1))
+            for (yarn, centre) in SaduWeave.bareWarp {
+                let y = origin.y + CGFloat(centre) * thread
+                ends[yarn, default: Path()].addRect(CGRect(x: origin.x, y: y - 0.5, width: length, height: 1))
             }
             for (yarn, path) in ends {
-                let tone: RGBA = switch yarn {
-                case .pale: onDark ? palette.weavePale.alpha(0.6) : palette.inkMuted.alpha(0.75)
-                case .dark where onDark || palette.logoNeedsEdge: (onDark ? palette.weavePale : palette.inkMuted).alpha(0.35)
-                case .dark, .red, .gold: palette.yarn(yarn).alpha(0.85)
-                }
-                context.fill(path, with: .color(tone.color))
+                context.fill(path, with: .color(palette.warpTone(yarn, onDark: onDark).color))
             }
+            guard piece != .gap else { return }
             let beam = CGRect(x: piece == .lead ? origin.x : origin.x + length - 3, y: origin.y, width: 3,
                               height: CGFloat(columns) * thread)
             context.fill(Path(beam), with: .color(palette.hardware.color))
@@ -106,8 +108,7 @@ struct SaduCloth: View {
             return switch piece {
             case .session(let motif): SaduWeave.thread(column: column, row: row, of: picks, motif: motif)
             case .rest: SaduWeave.rest(column: column, row: row)
-            case .gap: SaduWeave.gap(column: column, row: row)
-            case .finish, .warp, .lead: SaduWeave.finish(column: column, row: pick)
+            case .finish, .warp, .lead, .gap: SaduWeave.finish(column: column, row: pick)
             }
         }
         // One path per yarn, with neighbouring ends of the same yarn in a pick merged into one run.
